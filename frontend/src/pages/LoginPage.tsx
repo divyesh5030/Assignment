@@ -95,7 +95,7 @@ export function LoginPage() {
                 <div style={{ fontSize: '1.25rem', fontWeight: 700, lineHeight: 1.15 }}>
                   Heron Grants
                 </div>
-                <div style={{ fontSize: '0.78rem', color: '#a7d3d0' }}>
+                <div style={{ fontSize: '0.78rem', color: '#c7d2fe' }}>
                   Multi-Tenant Grant Management
                 </div>
               </div>
@@ -153,7 +153,7 @@ export function LoginPage() {
             </div>
           </div>
 
-          <div style={{ fontSize: '0.76rem', color: '#b7dfdf', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+          <div style={{ fontSize: '0.76rem', color: '#c7d2fe', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
             <Lock size={14} /> Every mutation is verified and recorded in the organisation audit log.
           </div>
         </div>

@@ -1,31 +1,31 @@
 :root {
-  --bg: #f4f6f8;
+  --bg: #f8fafc;
   --surface: #ffffff;
-  --surface-muted: #f7f9fb;
-  --surface-hover: #f1f5f7;
-  --border: #dfe5ea;
-  --border-strong: #c8d2db;
-  --text: #13202b;
-  --text-muted: #5b6d7c;
-  --primary: #0d6e6e;
-  --primary-hover: #095454;
-  --primary-soft: #e6f4f3;
-  --danger: #b42318;
-  --danger-soft: #fef3f2;
-  --danger-border: #fecdca;
-  --warning: #b54708;
-  --warning-soft: #fffaeb;
-  --warning-border: #fedf89;
-  --success: #067647;
-  --success-soft: #ecfdf3;
-  --success-border: #abefc6;
-  --info: #175cd3;
-  --info-soft: #eff8ff;
-  --info-border: #b2ddff;
+  --surface-muted: #f1f5f9;
+  --surface-hover: #f8fafc;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text: #0f172a;
+  --text-muted: #64748b;
+  --primary: #4f46e5;
+  --primary-hover: #4338ca;
+  --primary-soft: #eef2ff;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
+  --danger-border: #fecaca;
+  --warning: #b45309;
+  --warning-soft: #fffbeb;
+  --warning-border: #fde68a;
+  --success: #059669;
+  --success-soft: #ecfdf5;
+  --success-border: #a7f3d0;
+  --info: #2563eb;
+  --info-soft: #eff6ff;
+  --info-border: #bfdbfe;
   --radius: 10px;
   --radius-sm: 6px;
-  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
-  --shadow-md: 0 4px 14px rgba(16, 24, 40, 0.08);
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
 }
 
 * {
@@ -65,8 +65,8 @@ th.num {
 
 .sidebar {
   width: 256px;
-  background: linear-gradient(180deg, #0f2128 0%, #132a33 100%);
-  color: #e2ecef;
+  background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%);
+  color: #e2e8f0;
   display: flex;
   flex-direction: column;
   padding: 1rem 0.9rem;
@@ -90,14 +90,14 @@ th.num {
   width: 34px;
   height: 34px;
   border-radius: 8px;
-  background: linear-gradient(135deg, #169490, #0d6e6e);
+  background: linear-gradient(135deg, #6366f1, #4338ca);
   color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 800;
   font-size: 1rem;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 2px 8px rgba(79, 70, 229, 0.35);
   flex-shrink: 0;
 }
 
@@ -112,7 +112,7 @@ th.num {
   display: block;
   font-size: 0.72rem;
   font-weight: 400;
-  color: #9bb5c0;
+  color: #94a3b8;
   margin-top: 0.1rem;
 }
 
@@ -120,7 +120,7 @@ th.num {
   font-size: 0.68rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #7d9aa6;
+  color: #64748b;
   padding: 0.6rem 0.65rem 0.25rem;
   font-weight: 700;
 }
@@ -138,13 +138,13 @@ th.num {
   gap: 0.6rem;
   padding: 0.52rem 0.7rem;
   border-radius: 7px;
-  color: #c5d8e0;
+  color: #cbd5e1;
   font-weight: 500;
   transition: background 0.15s ease, color 0.15s ease;
 }
 
 .nav-link:hover {
-  background: rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.08);
   text-decoration: none;
   color: #ffffff;
 }
@@ -152,7 +152,7 @@ th.num {
 .nav-link.active {
   background: var(--primary);
   color: #ffffff;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 2px 6px rgba(79, 70, 229, 0.35);
 }
 
 .sidebar-footer {
@@ -173,7 +173,7 @@ th.num {
   width: 32px;
   height: 32px;
   border-radius: 999px;
-  background: #234955;
+  background: #334155;
   color: #ffffff;
   display: inline-flex;
   align-items: center;
@@ -830,7 +830,7 @@ tbody tr:hover {
 }
 
 .toast {
-  background: #13202b;
+  background: #0f172a;
   color: #ffffff;
   padding: 0.72rem 0.95rem;
   border-radius: 8px;
@@ -843,10 +843,10 @@ tbody tr:hover {
 }
 
 .toast.success {
-  background: #065f46;
+  background: #059669;
 }
 .toast.error {
-  background: #991b1b;
+  background: #dc2626;
 }
 
 /* Login page */
@@ -857,9 +857,9 @@ tbody tr:hover {
   justify-content: center;
   padding: 1.5rem;
   background:
-    radial-gradient(circle at 12% 18%, rgba(13, 110, 102, 0.14) 0%, transparent 45%),
-    radial-gradient(circle at 88% 82%, rgba(23, 92, 211, 0.08) 0%, transparent 45%),
-    #f3f6f8;
+    radial-gradient(circle at 12% 18%, rgba(79, 70, 229, 0.11) 0%, transparent 48%),
+    radial-gradient(circle at 88% 82%, rgba(37, 99, 235, 0.09) 0%, transparent 45%),
+    #f8fafc;
 }
 
 .login-shell {
@@ -871,11 +871,11 @@ tbody tr:hover {
   border: 1px solid var(--border);
   border-radius: 16px;
   overflow: hidden;
-  box-shadow: 0 18px 40px rgba(15, 33, 40, 0.1);
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.1);
 }
 
 .login-hero {
-  background: linear-gradient(160deg, #0b1c23 0%, #0f3d42 52%, #0d6e6e 100%);
+  background: linear-gradient(155deg, #0f172a 0%, #1e1b4b 52%, #3730a3 100%);
   color: #ffffff;
   padding: 2.25rem;
   display: flex;
@@ -895,7 +895,7 @@ tbody tr:hover {
   align-items: flex-start;
   gap: 0.75rem;
   background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.11);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
   padding: 0.75rem 0.9rem;
 }
@@ -904,12 +904,12 @@ tbody tr:hover {
   width: 30px;
   height: 30px;
   border-radius: 7px;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(99, 102, 241, 0.3);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  color: #a7f3d0;
+  color: #c7d2fe;
 }
 
 .login-form-pane {

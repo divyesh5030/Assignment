@@ -129,7 +129,7 @@ export function Layout() {
               <div style={{ fontWeight: 600, color: '#fff', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {user.name}
               </div>
-              <div style={{ color: '#9eb7c2', fontSize: '0.73rem' }}>
+              <div style={{ color: '#94a3b8', fontSize: '0.73rem' }}>
                 {user.role} · {user.timezone}
               </div>
             </div>
