@@ -10,9 +10,6 @@ const pdfMulter = multer({
   limits: { fileSize: MAX_PDF_BYTES },
 });
 
-/**
- * Ensures a multipart PDF file was uploaded and passes the %PDF- magic-byte signature check.
- */
 export function requireValidPdfFile(req: Request, _res: Response, next: NextFunction): void {
   if (!req.file) {
     next(new ValidationError('PDF file is required in "file" multipart field'));
@@ -25,7 +22,4 @@ export function requireValidPdfFile(req: Request, _res: Response, next: NextFunc
   next();
 }
 
-/**
- * Reusable Express middleware stack for single-PDF uploads (10 MB limit + %PDF- magic-byte check).
- */
 export const uploadSinglePdf = [pdfMulter.single('file'), requireValidPdfFile];

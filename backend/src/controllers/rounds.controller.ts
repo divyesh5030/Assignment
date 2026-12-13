@@ -29,9 +29,6 @@ function formatRound(row: RowDataPacket) {
   };
 }
 
-/**
- * Controller for funding round lifecycle and budget configuration.
- */
 export function createRoundsController() {
   return {
     list: async (req: Request, res: Response): Promise<void> => {

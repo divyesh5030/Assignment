@@ -23,9 +23,6 @@ interface ExtractedFieldsPanelProps {
   onRunMutation: (fn: () => Promise<void>, successMessage?: string) => Promise<void>;
 }
 
-/**
- * Displays extracted PDF values with confidence meters and inline officer corrections.
- */
 export function ExtractedFieldsPanel({
   applicationId,
   version,

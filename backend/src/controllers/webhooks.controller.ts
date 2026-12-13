@@ -20,9 +20,6 @@ function formatWebhook(row: RowDataPacket) {
   };
 }
 
-/**
- * Controller for managing outbound webhook subscriptions and delivery logs.
- */
 export function createWebhooksController() {
   return {
     list: async (req: Request, res: Response): Promise<void> => {

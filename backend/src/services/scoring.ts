@@ -6,11 +6,6 @@ export interface ReviewScoresInput {
   valueForMoney: number;
 }
 
-/**
- * Computes weighted sum for a single review:
- * Impact (50%), Feasibility (30%), Value for money (20%), each integer 0..10.
- * Returns exact score in hundredths (e.g. 7.9 -> 790) without floating-point arithmetic.
- */
 export function computeReviewScoreHundredths(scores: ReviewScoresInput): number {
   for (const [k, v] of Object.entries(scores)) {
     if (!Number.isInteger(v) || v < 0 || v > 10) {
@@ -26,11 +21,6 @@ export function computeReviewScoreHundredths(scores: ReviewScoresInput): number 
   return weighted.mul(100).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toNumber();
 }
 
-/**
- * Computes the final application score as the arithmetic mean of individual
- * review scores, rounding half up to 2 decimal places ONLY on the final average.
- * Returns integer hundredths (e.g. 8.03 -> 803).
- */
 export function computeFinalScoreHundredths(reviewScoreHundredthsList: number[]): number {
   if (reviewScoreHundredthsList.length === 0) {
     throw new Error('Cannot compute final score with zero reviews');

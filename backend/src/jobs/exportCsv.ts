@@ -147,7 +147,6 @@ export async function processExportCsvJob(deps: {
         },
         { unlimited: true }
       );
-      // Add explicit batch limit + 1 without capping at 100
       const batchSql = `${built.sql} LIMIT ${batchSize + 1}`;
       const rows = await tenantDb.query<RowDataPacket[]>(batchSql, built.params);
       const hasMore = rows.length > batchSize;

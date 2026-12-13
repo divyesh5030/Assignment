@@ -20,9 +20,6 @@ async function runCheck(
   }
 }
 
-/**
- * Controller for liveness (/healthz) and dependency readiness (/readyz) checks.
- */
 export function createHealthController(checks: HealthChecks) {
   return {
     healthz: (_req: Request, res: Response): void => {

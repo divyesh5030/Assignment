@@ -118,7 +118,6 @@ export function ApplicationDetailPage() {
     void loadDetail();
   }, [loadDetail]);
 
-  // Presence heartbeat every 10s + leave on unmount
   useEffect(() => {
     if (!id || !user) return;
     let active = true;

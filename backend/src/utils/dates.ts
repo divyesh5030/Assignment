@@ -1,8 +1,5 @@
 import { ValidationError } from '../middleware/errors.js';
 
-/**
- * Validates an IANA timezone identifier via Intl.DateTimeFormat.
- */
 export function isValidTimezone(tz: string): boolean {
   try {
     Intl.DateTimeFormat(undefined, { timeZone: tz });
@@ -12,9 +9,6 @@ export function isValidTimezone(tz: string): boolean {
   }
 }
 
-/**
- * Parses a date-only (YYYY-MM-DD) or ISO datetime string into a UTC Date boundary.
- */
 export function parseDateBoundary(
   raw: string | undefined,
   endOfDay: boolean,
@@ -31,9 +25,6 @@ export function parseDateBoundary(
   return d;
 }
 
-/**
- * Parses an optional ISO/datetime query parameter, throwing ValidationError if malformed.
- */
 export function parseOptionalTimestamp(raw: string | undefined, label = 'timestamp'): Date | undefined {
   if (!raw) return undefined;
   const d = new Date(raw);

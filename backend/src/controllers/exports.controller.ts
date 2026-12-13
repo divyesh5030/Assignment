@@ -8,9 +8,6 @@ import { findTenantRowOrThrow } from '../utils/dbHelpers.js';
 import { newId } from '../utils/id.js';
 import type { CreateExportInput } from '../validators/exports.validator.js';
 
-/**
- * Controller for asynchronous filtered CSV export jobs and presigned download links.
- */
 export function createExportsController(storage: StorageService, enqueuer: JobEnqueuer) {
   return {
     list: async (req: Request, res: Response): Promise<void> => {

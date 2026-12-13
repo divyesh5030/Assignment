@@ -23,16 +23,12 @@ interface UserRow extends RowDataPacket {
   active: number;
 }
 
-/**
- * Controller for authentication sessions and current-user profile endpoints.
- */
 export function createAuthController(dbExecutor: DbExecutor) {
   return {
     login: async (req: Request, res: Response): Promise<void> => {
       const parsed = getValidatedBody<LoginInput>(req);
       const email = parsed.email.trim().toLowerCase();
 
-      // Lookup by unique email (first-hop auth resolves the caller's org_id)
       const [rows] = await dbExecutor.execute<UserRow[]>(
         'SELECT id, org_id, email, password_hash, name, role, timezone, active FROM users WHERE email = ? LIMIT 1',
         [email]

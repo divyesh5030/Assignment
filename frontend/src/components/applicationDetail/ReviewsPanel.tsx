@@ -13,9 +13,6 @@ interface ReviewsPanelProps {
   onRunMutation: (fn: () => Promise<void>, successMessage?: string) => Promise<void>;
 }
 
-/**
- * Renders review claiming, weighted scoring submission, blind peer reviews, and Admin reassignment.
- */
 export function ReviewsPanel({
   app,
   reviews,

@@ -16,9 +16,6 @@ export interface ReportFilterInput {
   date_to?: string;
 }
 
-/**
- * Assigns standard competition ranks (1, 2, 2, 4) so equal scores share a rank.
- */
 export function assignSharedRanks<T extends RankableApplication>(
   rows: T[]
 ): Array<T & { rank: number; final_score: string | null }> {
@@ -65,9 +62,6 @@ function appendRoundAndDateClauses(
   }
 }
 
-/**
- * Builds ranked scored/awarded/disbursed application leaderboard for a tenant.
- */
 export async function queryRoundRanking(tenantDb: TenantDb, filter: ReportFilterInput) {
   const clauses: string[] = [
     'a.org_id = ?',
@@ -114,9 +108,6 @@ export async function queryRoundRanking(tenantDb: TenantDb, filter: ReportFilter
   );
 }
 
-/**
- * Aggregates round budgets, awarded commitments, disbursements, and programme breakdown.
- */
 export async function queryBudgetUse(tenantDb: TenantDb, filter: ReportFilterInput) {
   const roundRows = await tenantDb.findMany<RowDataPacket>(
     'funding_rounds',
@@ -191,9 +182,6 @@ export async function queryBudgetUse(tenantDb: TenantDb, filter: ReportFilterInp
   });
 }
 
-/**
- * Computes average time to decision (in days) across decided applications.
- */
 export async function queryDecisionTimes(tenantDb: TenantDb, filter: ReportFilterInput) {
   const clauses: string[] = ['org_id = ?', 'decided_at IS NOT NULL'];
   const params: unknown[] = [tenantDb.orgId];
@@ -226,9 +214,6 @@ export async function queryDecisionTimes(tenantDb: TenantDb, filter: ReportFilte
   };
 }
 
-/**
- * Summarizes claimed pending reviews per reviewer and open unclaimed places.
- */
 export async function queryPendingReviews(tenantDb: TenantDb, filter: ReportFilterInput) {
   const subClauses: string[] = ['r.org_id = ?', "r.status = 'claimed'"];
   const subParams: unknown[] = [tenantDb.orgId];

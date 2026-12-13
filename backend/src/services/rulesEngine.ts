@@ -110,10 +110,6 @@ export function evaluateRule(rule: ReviewRuleRecord, ctx: RuleApplicationContext
   return rule.conditions.some((c) => evaluateCondition(c, ctx));
 }
 
-/**
- * Evaluates ordered rules (ascending sort_order). First match wins.
- * Default when no rule matches: 2 reviews from any Reviewers at Normal priority.
- */
 export function evaluateRulesEngine(
   rules: ReviewRuleRecord[],
   ctx: RuleApplicationContext
@@ -151,9 +147,6 @@ export function evaluateRulesEngine(
   };
 }
 
-/**
- * Maps a raw database review_rules row into a typed ReviewRuleRecord.
- */
 export function rowToRuleRecord(row: RowDataPacket): ReviewRuleRecord {
   return {
     id: String(row.id),

@@ -239,7 +239,6 @@ describe('Phase 1: Config, Health, Auth, Migrations & Multi-Tenant Isolation', (
     expect(loginRes.headers['x-served-by']).toBe('api-test');
     const token = loginRes.body.token as string;
 
-    // Org A admin lists users -> only sees Org A users
     const listRes = await invokeApp(app, {
       method: 'GET',
       url: '/api/users',
@@ -249,7 +248,6 @@ describe('Phase 1: Config, Health, Auth, Migrations & Multi-Tenant Isolation', (
     expect(listRes.body.users).toHaveLength(1);
     expect(listRes.body.users[0].id).toBe('user-a-admin');
 
-    // Org A admin tries to fetch Org B's user by ID -> 404 Not Found
     const getB = await invokeApp(app, {
       method: 'GET',
       url: '/api/users/user-b-officer',
@@ -257,7 +255,6 @@ describe('Phase 1: Config, Health, Auth, Migrations & Multi-Tenant Isolation', (
     });
     expect(getB.status).toBe(404);
 
-    // Org A admin tries to patch Org B's user -> 404 Not Found
     const patchB = await invokeApp(app, {
       method: 'PATCH',
       url: '/api/users/user-b-officer',

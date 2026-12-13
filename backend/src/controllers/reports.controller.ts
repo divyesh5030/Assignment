@@ -8,9 +8,6 @@ import {
 } from '../services/reporting.js';
 import type { ReportFilterQuery } from '../validators/reports.validator.js';
 
-/**
- * Controller for Admin analytics and operational reports.
- */
 export function createReportsController() {
   return {
     roundRanking: async (req: Request, res: Response): Promise<void> => {

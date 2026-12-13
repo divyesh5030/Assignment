@@ -154,7 +154,6 @@ export function buildApplicationListQuery(
         }
       }
     } else {
-      // cursorVal === null on nullable column
       if (sortDir === 'desc') {
         clauses.push(`(${sortMeta.col} IS NULL AND a.id < ?)`);
         params.push(cursor.id);
@@ -232,9 +231,6 @@ export function extractCursorValueFromRow(
   }
 }
 
-/**
- * Slices an N+1 keyset query result and encodes next_cursor when another page exists.
- */
 export function buildApplicationCursorPage<T extends Record<string, unknown>>(
   rows: T[],
   built: { sortBy: ApplicationSortBy; sortDir: SortDirection; limit: number }

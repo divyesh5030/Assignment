@@ -85,9 +85,6 @@ async function declineApplicationInTx(params: {
   });
 }
 
-/**
- * Controller for grant application listing, PDF intake, field corrections, presence, and workflow transitions.
- */
 export function createApplicationsController(
   storage: StorageService,
   enqueuer: JobEnqueuer,

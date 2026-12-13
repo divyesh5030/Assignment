@@ -22,9 +22,6 @@ export interface IntakeApplicationPdfInput {
   apiKeyId?: string | null;
 }
 
-/**
- * Shared application PDF intake flow used by both internal authenticated and public API routes.
- */
 export async function intakeApplicationPdf(
   input: IntakeApplicationPdfInput
 ): Promise<RowDataPacket | null> {

@@ -271,17 +271,13 @@ describe('Phase 4: Workflow, Rules Engine, Scoring, Closing/DST, Budget, Conflic
   });
 
   it('computes weighted review scores and rounds final average half-up to 2 decimals without float errors', () => {
-    // 8*0.5 + 7*0.3 + 9*0.2 = 4.0 + 2.1 + 1.8 = 7.90 (790)
     const s1 = computeReviewScoreHundredths({ impact: 8, feasibility: 7, valueForMoney: 9 });
     expect(s1).toBe(790);
 
-    // Average of [8.00, 8.00, 8.00, 8.10] = 32.10 / 4 = 8.025 -> HALF UP -> 8.03 (803)
-    // (In JS IEEE754 float: 8.025 * 100 = 802.4999999999999 -> Math.round gives 802, wrong!)
     const finalHalfUp = computeFinalScoreHundredths([800, 800, 800, 810]);
     expect(finalHalfUp).toBe(803);
     expect(formatScoreHundredths(finalHalfUp)).toBe('8.03');
 
-    // Average of [7.90, 8.20, 8.10] = 24.20 / 3 = 8.0666... -> 8.07
     expect(computeFinalScoreHundredths([790, 820, 810])).toBe(807);
   });
 
@@ -351,7 +347,6 @@ describe('Phase 4: Workflow, Rules Engine, Scoring, Closing/DST, Budget, Conflic
       },
     ];
 
-    // Matches r-high-amount first (not r-env)
     const highRes = evaluateRulesEngine(rules, {
       amountMinor: 6000000,
       programme: 'Education',
@@ -367,7 +362,6 @@ describe('Phase 4: Workflow, Rules Engine, Scoring, Closing/DST, Budget, Conflic
       priority: 'Urgent',
     });
 
-    // Matches r-auto-decline via OR
     const declineRes = evaluateRulesEngine(rules, {
       amountMinor: 250000,
       programme: 'Other',
@@ -379,7 +373,6 @@ describe('Phase 4: Workflow, Rules Engine, Scoring, Closing/DST, Budget, Conflic
       expect(declineRes.decidingRuleId).toBe('r-auto-decline');
     }
 
-    // No match -> default (2 reviews from all_reviewers at Normal)
     const defaultRes = evaluateRulesEngine(rules, {
       amountMinor: 500000,
       programme: 'Health',
@@ -397,23 +390,18 @@ describe('Phase 4: Workflow, Rules Engine, Scoring, Closing/DST, Budget, Conflic
   });
 
   it('computes closing moment across GMT/BST and US DST transitions and detects exact boundary lateness', () => {
-    // Europe/London GMT (winter): 2027-01-15 17:00 = 17:00Z
     const winterLondon = computeClosingMomentUtc('2027-01-15', '17:00', 'Europe/London');
     expect(winterLondon.toISOString()).toBe('2027-01-15T17:00:00.000Z');
 
-    // Europe/London BST (summer): 2027-07-15 17:00 = 16:00Z
     const summerLondon = computeClosingMomentUtc('2027-07-15', '17:00', 'Europe/London');
     expect(summerLondon.toISOString()).toBe('2027-07-15T16:00:00.000Z');
 
-    // America/New_York DST transition day (spring forward 2027-03-14): 17:00 EDT = 21:00Z
     const nySpring = computeClosingMomentUtc('2027-03-14', '17:00', 'America/New_York');
     expect(nySpring.toISOString()).toBe('2027-03-14T21:00:00.000Z');
 
-    // America/New_York fall back day (2027-11-07): 17:00 EST = 22:00Z
     const nyFall = computeClosingMomentUtc('2027-11-07', '17:00', 'America/New_York');
     expect(nyFall.toISOString()).toBe('2027-11-07T22:00:00.000Z');
 
-    // received_at >= closing means late; 1ms before is on time
     expect(isApplicationLate(new Date(summerLondon.getTime() - 1), summerLondon)).toBe(false);
     expect(isApplicationLate(new Date(summerLondon.getTime()), summerLondon)).toBe(true);
   });
@@ -495,14 +483,13 @@ describe('Phase 4: Workflow, Rules Engine, Scoring, Closing/DST, Budget, Conflic
       id: 'round-1',
       org_id: 'org-1',
       name: 'Round 1',
-      budget_minor: 100000, // £1,000.00
+      budget_minor: 100000,
       currency: 'GBP',
       closing_date: '2026-01-01',
       closing_time: '17:00',
       closing_at_utc: new Date('2026-01-01T17:00:00Z'),
     });
 
-    // Late application requesting £1,500.00 (exceeds round budget of £1,000.00 if awarded full)
     db.applications.set('app-1', {
       id: 'app-1',
       org_id: 'org-1',
@@ -559,7 +546,6 @@ describe('Phase 4: Workflow, Rules Engine, Scoring, Closing/DST, Budget, Conflic
     const rev3Tok = await login('rev3@org1.test');
     const adminTok = await login('admin@org1.test');
 
-    // 1. Officer picks up app-1 (Submitted -> Eligibility, version 1 -> 2)
     const pickup = await invokeApp(app, {
       method: 'POST',
       url: '/api/applications/app-1/pickup',
@@ -570,7 +556,6 @@ describe('Phase 4: Workflow, Rules Engine, Scoring, Closing/DST, Budget, Conflic
     expect(pickup.body.application.state).toBe('Eligibility');
     expect(pickup.body.application.version).toBe(2);
 
-    // 2. Late application blocked from send-to-review until Admin accepts
     const blockedSend = await invokeApp(app, {
       method: 'POST',
       url: '/api/applications/app-1/send-to-review',
@@ -579,7 +564,6 @@ describe('Phase 4: Workflow, Rules Engine, Scoring, Closing/DST, Budget, Conflic
     });
     expect(blockedSend.status).toBe(400);
 
-    // 3. Admin accepts late application with reason (version 2 -> 3)
     const acceptLate = await invokeApp(app, {
       method: 'POST',
       url: '/api/applications/app-1/accept-late',
@@ -589,7 +573,6 @@ describe('Phase 4: Workflow, Rules Engine, Scoring, Closing/DST, Budget, Conflic
     expect(acceptLate.status).toBe(200);
     expect(acceptLate.body.application.version).toBe(3);
 
-    // 4. Officer sends to review -> creates 2 default places (version 3 -> 4)
     const sendRes = await invokeApp(app, {
       method: 'POST',
       url: '/api/applications/app-1/send-to-review',
@@ -600,7 +583,6 @@ describe('Phase 4: Workflow, Rules Engine, Scoring, Closing/DST, Budget, Conflic
     expect(sendRes.body.application.state).toBe('In review');
     expect(sendRes.body.reviews).toHaveLength(2);
 
-    // Officer cannot claim review for an application they sent to review
     const officerClaim = await invokeApp(app, {
       method: 'POST',
       url: '/api/applications/app-1/reviews/claim',
@@ -608,7 +590,6 @@ describe('Phase 4: Workflow, Rules Engine, Scoring, Closing/DST, Budget, Conflic
     });
     expect(officerClaim.status).toBe(403);
 
-    // 5. Reviewer 1 claims and submits score (8, 8, 8 -> 8.00)
     const claim1 = await invokeApp(app, {
       method: 'POST',
       url: '/api/applications/app-1/reviews/claim',
@@ -626,7 +607,6 @@ describe('Phase 4: Workflow, Rules Engine, Scoring, Closing/DST, Budget, Conflic
     expect(sub1.status).toBe(200);
     expect(sub1.body.scoredNow).toBe(false);
 
-    // Reviewer 2 cannot see Reviewer 1's scores before submitting their own
     const detailBeforeRev2 = await invokeApp(app, {
       method: 'GET',
       url: '/api/applications/app-1',
@@ -638,7 +618,6 @@ describe('Phase 4: Workflow, Rules Engine, Scoring, Closing/DST, Budget, Conflic
     expect(peerReviewBefore.comments).toBeNull();
     expect(peerReviewBefore.hidden_until_submitted).toBe(true);
 
-    // 6. Reviewer 2 claims & submits (6, 6, 6 -> 6.00) -> application becomes Scored (7.00)
     const claim2 = await invokeApp(app, {
       method: 'POST',
       url: '/api/applications/app-1/reviews/claim',
@@ -656,10 +635,8 @@ describe('Phase 4: Workflow, Rules Engine, Scoring, Closing/DST, Budget, Conflic
     expect(sub2.body.scoredNow).toBe(true);
     expect(sub2.body.application.state).toBe('Scored');
     expect(sub2.body.application.final_score_hundredths).toBe(700);
-    // Sending officer emailed
     expect(emails.some((e) => e.to.includes('officer@org1.test') && e.subject.includes('scored'))).toBe(true);
 
-    // 7. Reviewer 2 declares conflict AFTER scoring -> voids rev2's review, creates replacement place, returns app to In review!
     const conflictRes = await invokeApp(app, {
       method: 'POST',
       url: '/api/conflicts',
@@ -671,7 +648,6 @@ describe('Phase 4: Workflow, Rules Engine, Scoring, Closing/DST, Budget, Conflic
     expect(db.applications.get('app-1')?.state).toBe('In review');
     expect(db.applications.get('app-1')?.final_score_hundredths).toBeNull();
 
-    // Reviewer 2 is now blocked from viewing app-1
     const blockedGet = await invokeApp(app, {
       method: 'GET',
       url: '/api/applications/app-1',
@@ -679,7 +655,6 @@ describe('Phase 4: Workflow, Rules Engine, Scoring, Closing/DST, Budget, Conflic
     });
     expect(blockedGet.status).toBe(403);
 
-    // 8. Reviewer 3 claims the replacement place and submits (10, 10, 10 -> 10.00) -> Scored at 9.00!
     const claim3 = await invokeApp(app, {
       method: 'POST',
       url: '/api/applications/app-1/reviews/claim',
@@ -698,7 +673,6 @@ describe('Phase 4: Workflow, Rules Engine, Scoring, Closing/DST, Budget, Conflic
 
     const currentVersion = Number(sub3.body.application.version);
 
-    // 9. Budget check: award exceeding round budget (120000 > 100000) is refused
     const overBudget = await invokeApp(app, {
       method: 'POST',
       url: '/api/applications/app-1/award',
@@ -708,7 +682,6 @@ describe('Phase 4: Workflow, Rules Engine, Scoring, Closing/DST, Budget, Conflic
     expect(overBudget.status).toBe(409);
     expect(overBudget.body.error.message).toMatch(/budget exceeded/i);
 
-    // 10. Award within budget (90000 <= 100000 and <= 150000 requested) succeeds
     const okAward = await invokeApp(app, {
       method: 'POST',
       url: '/api/applications/app-1/award',
@@ -718,7 +691,6 @@ describe('Phase 4: Workflow, Rules Engine, Scoring, Closing/DST, Budget, Conflic
     expect(okAward.status).toBe(200);
     expect(okAward.body.application.state).toBe('Awarded');
 
-    // 11. Disburse succeeds and is final
     const disburse = await invokeApp(app, {
       method: 'POST',
       url: '/api/applications/app-1/disburse',

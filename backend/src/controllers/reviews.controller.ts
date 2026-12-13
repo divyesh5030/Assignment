@@ -7,9 +7,6 @@ import { reassignPendingReview, submitReview } from '../services/reviewAssign.js
 import { parseJsonColumn } from '../utils/dbHelpers.js';
 import type { ReassignReviewInput, SubmitReviewInput } from '../validators/reviews.validator.js';
 
-/**
- * Controller for reviewer queues, score submission, and admin review reassignment.
- */
 export function createReviewsController(enqueuer: JobEnqueuer, realtime: RealtimePublisher) {
   return {
     listMine: async (req: Request, res: Response): Promise<void> => {

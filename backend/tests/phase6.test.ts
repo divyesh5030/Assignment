@@ -255,7 +255,6 @@ describe('Phase 6: Public API, Rate Limiting, OpenAPI, Webhooks', () => {
     });
     const jwt = login.body.token as string;
 
-    // Create read-only key and read-write key
     const roRes = await invokeApp(app, {
       method: 'POST',
       url: '/api/api-keys',
@@ -276,7 +275,6 @@ describe('Phase 6: Public API, Rate Limiting, OpenAPI, Webhooks', () => {
     const writeKey = rwRes.body.secret_key as string;
     const writeKeyId = rwRes.body.api_key.id as string;
 
-    // Read-only key cannot disburse
     const roPay = await invokeApp(app, {
       method: 'POST',
       url: '/api/v1/applications/app-awarded/payment',
@@ -285,7 +283,6 @@ describe('Phase 6: Public API, Rate Limiting, OpenAPI, Webhooks', () => {
     });
     expect(roPay.status).toBe(403);
 
-    // Write key can upload PDF via multipart
     const uploadForm = buildMultipart(
       { round_id: 'round-1', external_reference: 'EXT-42' },
       {
@@ -307,7 +304,6 @@ describe('Phase 6: Public API, Rate Limiting, OpenAPI, Webhooks', () => {
     expect(pubUpload.status).toBe(201);
     expect(pubUpload.body.application.external_reference).toBe('EXT-42');
 
-    // Write key disburses Awarded app & records api_key_id in audit log
     const payRes = await invokeApp(app, {
       method: 'POST',
       url: '/api/v1/applications/app-awarded/payment',
@@ -319,7 +315,6 @@ describe('Phase 6: Public API, Rate Limiting, OpenAPI, Webhooks', () => {
     expect(webhooksEnqueued).toContain('application.disbursed');
     expect(db.auditLogs.some((l) => l.api_key_id === writeKeyId)).toBe(true);
 
-    // Write key limit is 3 req/min in test env: 3rd request ok, 4th returns 429 with Retry-After!
     const getApp = await invokeApp(app, {
       method: 'GET',
       url: '/api/v1/applications/app-awarded',
@@ -336,7 +331,6 @@ describe('Phase 6: Public API, Rate Limiting, OpenAPI, Webhooks', () => {
     expect(rateLimited.status).toBe(429);
     expect(Number(rateLimited.headers['retry-after'])).toBeGreaterThanOrEqual(1);
 
-    // Revoke read key -> immediately returns 401
     await invokeApp(app, {
       method: 'POST',
       url: `/api/api-keys/${readKeyId}/revoke`,
@@ -349,7 +343,6 @@ describe('Phase 6: Public API, Rate Limiting, OpenAPI, Webhooks', () => {
     });
     expect(afterRevoke.status).toBe(401);
 
-    // OpenAPI YAML endpoint works
     const yamlRes = await invokeApp(app, { method: 'GET', url: '/api/openapi.yaml' });
     expect(yamlRes.status).toBe(200);
     expect(yamlRes.text).toContain('openapi: 3.0.3');
@@ -382,7 +375,6 @@ describe('Phase 6: Public API, Rate Limiting, OpenAPI, Webhooks', () => {
 
     const deliveryMap: Record<string, string> = {};
 
-    // First attempt fails -> throws so BullMQ schedules exponential backoff retry
     await expect(
       deliverWebhookEvent({
         db,
@@ -398,7 +390,6 @@ describe('Phase 6: Public API, Rate Limiting, OpenAPI, Webhooks', () => {
     expect(db.webhookDeliveries.get(deliveryId)?.status).toBe('failed');
     expect(db.webhookDeliveries.get(deliveryId)?.attempts).toBe(1);
 
-    // Retry succeeds -> updates same delivery record & verifies HMAC signature
     shouldFail = false;
     await deliverWebhookEvent({
       db,

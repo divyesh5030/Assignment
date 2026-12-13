@@ -134,7 +134,6 @@ const LABEL_RULES: LabelRule[] = [
   },
 ];
 
-// Explicit non-target labels that should still stop multi-line continuation
 const STOP_LABELS = [
   'total cost',
   'total project cost',
@@ -169,8 +168,9 @@ function matchLabelPrefix(segment: string): {
   rule: LabelRule;
   valuePart: string;
 } | null {
-  // Split at explicit separator ':' or ' - ' or tab if present
-  const sepMatch = segment.match(/^([^:\t\-–—]{2,70}?)\s*(?:[:\-–—]+|\t)\s*(.*)$/);
+  const sepMatch =
+    segment.match(/^([^:\t\-–—]{2,70}?)\s*(?:[:\-–—]+|\t)\s*(.*)$/) ??
+    segment.match(/^([^:\t\-–—.]{2,70}?\b(?:no|nr))\.\s*(.*)$/i);
   if (sepMatch) {
     const rawLabel = sepMatch[1]!;
     const rawVal = sepMatch[2]!.trim();
@@ -185,7 +185,6 @@ function matchLabelPrefix(segment: string): {
     }
   }
 
-  // Fallback: label alone on a line without punctuation (e.g. "Funding sought")
   const normWhole = normalizeLabelText(segment);
   for (const rule of LABEL_RULES) {
     for (const pattern of rule.patterns) {
@@ -206,14 +205,12 @@ function isAnyLabelLine(line: string): boolean {
 }
 
 function splitMultiFieldLine(line: string): string[] {
-  // Primary split: tab emitted by pdfText when horizontal gap >= 18pt
   if (line.includes('\t')) {
     return line
       .split('\t')
       .map((s) => s.trim())
       .filter(Boolean);
   }
-  // Secondary split: if a second labelled field appears mid-line after spaces
   const allPatterns = LABEL_RULES.flatMap((r) => r.patterns).sort((a, b) => b.length - a.length);
   for (const pat of allPatterns) {
     const re = new RegExp(`\\s{2,}(${pat.replace(/\s+/g, '\\s+')}\\s*(?:[:\\-–—]))`, 'i');
@@ -241,7 +238,6 @@ export function extractFieldCandidates(lines: string[], fullText: string): Parti
       let value = matched.valuePart.trim();
       let confidence = 0.95;
 
-      // Value on the line immediately after the label (when single-segment label line)
       if (!value && segments.length === 1 && i + 1 < lines.length) {
         const nextSegs = splitMultiFieldLine(lines[i + 1]!);
         const nextLine = nextSegs[0] ?? '';
@@ -252,14 +248,12 @@ export function extractFieldCandidates(lines: string[], fullText: string): Parti
         }
       }
 
-      // Wrapped title / wrapped applicant name
       if (value && matched.rule.allowMultiline && segments.length === 1) {
         const maxExtra = (matched.rule.maxLines ?? 2) - 1;
         let consumed = 0;
         while (consumed < maxExtra && i + 1 < lines.length) {
           const nextRaw = lines[i + 1]!.trim();
           if (!nextRaw || isAnyLabelLine(nextRaw)) break;
-          // Stop if next line looks like a bullet or long paragraph (> 100 chars already accumulated)
           if (value.length > 140) break;
           value = `${value} ${nextRaw}`.replace(/\s+/g, ' ').trim();
           i++;
@@ -281,7 +275,6 @@ export function extractFieldCandidates(lines: string[], fullText: string): Parti
         continue;
       }
 
-      // Keep highest-confidence or first explicit match
       const prev = result[matched.rule.field];
       if (!prev || confidence > prev.confidence) {
         result[matched.rule.field] = { value, confidence };
@@ -289,7 +282,6 @@ export function extractFieldCandidates(lines: string[], fullText: string): Parti
     }
   }
 
-  // Fallback for contact email if no email appeared on a Contact/Email label
   if (!result.contact_email && labelEmails.length === 0) {
     const allEmails = extractEmails(fullText);
     if (allEmails.length === 1) {

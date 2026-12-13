@@ -1,8 +1,5 @@
 import { Decimal } from 'decimal.js';
 
-/**
- * Converts a major-unit decimal currency amount (number or string) to integer minor units (half-up).
- */
 export function majorToMinor(amount: number | string): number {
   return new Decimal(String(amount))
     .mul(100)
@@ -10,9 +7,6 @@ export function majorToMinor(amount: number | string): number {
     .toNumber();
 }
 
-/**
- * Resolves an optional minor/major amount pair into integer minor units.
- */
 export function resolveMinorAmount(input: {
   minor?: number;
   major?: number | string;

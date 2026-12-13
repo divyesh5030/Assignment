@@ -20,9 +20,6 @@ const KEY_COLUMNS = [
   'created_at',
 ];
 
-/**
- * Controller for issuing, listing, and revoking public API keys.
- */
 export function createApiKeysController() {
   return {
     list: async (req: Request, res: Response): Promise<void> => {

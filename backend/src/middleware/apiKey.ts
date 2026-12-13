@@ -49,7 +49,6 @@ export function createApiKeyMiddleware(dbExecutor: DbExecutor) {
       };
       req.tenantDb = new TenantDb(dbExecutor, orgId);
 
-      // Update last_used_at best-effort without blocking request
       void dbExecutor
         .execute('UPDATE api_keys SET last_used_at = ? WHERE id = ? AND org_id = ?', [
           new Date(),

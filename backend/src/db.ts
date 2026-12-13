@@ -67,10 +67,6 @@ function isPool(executor: DbExecutor): executor is DbPool {
   return typeof (executor as DbPool).getConnection === 'function';
 }
 
-/**
- * Multi-tenant database wrapper. Every query or mutation executes inside the
- * caller's org_id boundary; raw SQL calls lacking an org_id reference are rejected.
- */
 export class TenantDb {
   constructor(
     private readonly executor: DbExecutor,

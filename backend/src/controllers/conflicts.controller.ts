@@ -9,9 +9,6 @@ import { declareConflictAndVoidReviews } from '../services/reviewAssign.js';
 import { findTenantRowOrThrow } from '../utils/dbHelpers.js';
 import type { CreateConflictInput } from '../validators/conflicts.validator.js';
 
-/**
- * Controller for declaring and removing conflicts of interest.
- */
 export function createConflictsController(enqueuer: JobEnqueuer, realtime: RealtimePublisher) {
   return {
     list: async (req: Request, res: Response): Promise<void> => {

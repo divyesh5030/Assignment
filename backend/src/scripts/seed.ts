@@ -70,7 +70,6 @@ async function seed(): Promise<void> {
   await putObjectBuffer(sharedPdfOrg1, samplePdf, 'application/pdf');
   await putObjectBuffer(sharedPdfOrg2, samplePdf, 'application/pdf');
 
-  // Organisations & settings
   await pool.execute(
     `INSERT INTO organisations (id, name) VALUES (?, ?), (?, ?)
      ON DUPLICATE KEY UPDATE name = VALUES(name)`,
@@ -85,7 +84,6 @@ async function seed(): Promise<void> {
     [SEED_IDS.org1, SEED_IDS.org2]
   );
 
-  // Users
   const users: Array<[string, string, string, string, 'Officer' | 'Reviewer' | 'Admin', string]> = [
     [SEED_IDS.org1Admin, SEED_IDS.org1, 'admin@heron.org', 'Hannah Admin', 'Admin', 'Europe/London'],
     [SEED_IDS.org1Officer, SEED_IDS.org1, 'officer@heron.org', 'Oliver Officer', 'Officer', 'Europe/London'],
@@ -105,7 +103,6 @@ async function seed(): Promise<void> {
     );
   }
 
-  // Applicants (encrypted IBANs)
   const iban1 = encryptIban('GB82WEST12345698765432');
   const iban2 = encryptIban('GB29NWBK60161331926819');
   const iban3 = encryptIban('DE89370400440532013000');
@@ -132,7 +129,6 @@ async function seed(): Promise<void> {
     ]
   );
 
-  // Funding rounds (including one already closed in Org 1)
   const closedAt = computeClosingMomentUtc('2025-03-01', '17:00', 'Europe/London');
   const open1At = computeClosingMomentUtc('2028-11-30', '17:00', 'Europe/London');
   const open2At = computeClosingMomentUtc('2028-10-15', '17:00', 'America/New_York');
@@ -156,7 +152,6 @@ async function seed(): Promise<void> {
     ]
   );
 
-  // Review rules for Org 1
   const rules = [
     {
       id: '10000000-0000-4000-8000-000000004001',
@@ -221,14 +216,12 @@ async function seed(): Promise<void> {
     );
   }
 
-  // Conflict of interest: reviewer1@heron.org has a conflict with Meadowside Wetland Conservation
   await pool.execute(
     `INSERT IGNORE INTO conflicts_of_interest (id, org_id, user_id, applicant_id, reason)
      VALUES ('10000000-0000-4000-8000-000000005001', ?, ?, ?, 'Former trustee')`,
     [SEED_IDS.org1, SEED_IDS.org1Reviewer1, SEED_IDS.org1App2]
   );
 
-  // Applications in every state in Org 1 + one in Org 2
   const seededApps = [
     {
       id: '10000000-0000-4000-8000-000000010001',
@@ -255,7 +248,7 @@ async function seed(): Promise<void> {
       roundId: SEED_IDS.org1RoundClosed,
       applicantId: SEED_IDS.org1App3,
       state: 'Eligibility',
-      isLate: 1, // Late submission on closed round!
+      isLate: 1,
       receivedAt: new Date('2025-03-02T12:00:00Z'),
       programme: 'Education',
       amountMinor: 2200000,
@@ -272,7 +265,7 @@ async function seed(): Promise<void> {
       id: '10000000-0000-4000-8000-000000010003',
       orgId: SEED_IDS.org1,
       roundId: SEED_IDS.org1RoundOpen,
-      applicantId: SEED_IDS.org1App2, // Conflicted for Reviewer 1!
+      applicantId: SEED_IDS.org1App2,
       state: 'In review',
       isLate: 0,
       receivedAt: new Date('2026-06-05T14:00:00Z'),
@@ -426,7 +419,6 @@ async function seed(): Promise<void> {
     );
   }
 
-  // Review places for the In review and Scored applications
   await pool.execute(
     `INSERT IGNORE INTO reviews (
        id, org_id, application_id, place_number, status, eligible_group_type, priority, reviewer_id
@@ -446,7 +438,6 @@ async function seed(): Promise<void> {
     [SEED_IDS.org1, SEED_IDS.org1Reviewer1, SEED_IDS.org1, SEED_IDS.org1Reviewer2]
   );
 
-  // Idempotently ensure seeded API keys exist (generate fresh secrets if absent and print them)
   const keySpecs: Array<{ id: string; orgId: string; orgName: string; name: string; scope: 'read' | 'write'; createdBy: string }> = [
     {
       id: '10000000-0000-4000-8000-000000030001',

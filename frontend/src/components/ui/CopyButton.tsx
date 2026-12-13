@@ -10,9 +10,6 @@ interface CopyButtonProps {
   toastType?: 'info' | 'success';
 }
 
-/**
- * Reusable clipboard copy button that writes text and triggers a toast confirmation.
- */
 export function CopyButton({
   value,
   label,

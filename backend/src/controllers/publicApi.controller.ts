@@ -46,9 +46,6 @@ function toPublicApplication(row: RowDataPacket) {
   };
 }
 
-/**
- * Controller for partner API-key authenticated /api/v1/applications endpoints.
- */
 export function createPublicApiController(
   storage: StorageService,
   enqueuer: JobEnqueuer,

@@ -14,7 +14,7 @@ export interface ExtractedFieldValue<T = string> {
 }
 
 export interface ExtractedAmountField {
-  value: string | null; // decimal string e.g. "45000.00"
+  value: string | null;
   amountMinor: number | null;
   currency: 'GBP' | 'USD' | 'EUR' | null;
   confidence: number;
@@ -44,7 +44,6 @@ export function extractFromLines(lines: string[]): ExtractionOutput {
   const fullText = normLines.join('\n');
   const candidates = extractFieldCandidates(normLines, fullText);
 
-  // Applicant name
   const applicantName: ExtractedFieldValue<string> = candidates.applicant_name?.value
     ? {
         value: candidates.applicant_name.value.trim(),
@@ -52,7 +51,6 @@ export function extractFromLines(lines: string[]): ExtractionOutput {
       }
     : { value: null, confidence: 0 };
 
-  // Charity number
   let charityNumber: ExtractedFieldValue<string> = { value: null, confidence: 0 };
   if (candidates.charity_number?.value) {
     const cleaned = candidates.charity_number.value
@@ -66,7 +64,6 @@ export function extractFromLines(lines: string[]): ExtractionOutput {
     }
   }
 
-  // Project title
   const projectTitle: ExtractedFieldValue<string> = candidates.project_title?.value
     ? {
         value: candidates.project_title.value.trim(),
@@ -74,7 +71,6 @@ export function extractFromLines(lines: string[]): ExtractionOutput {
       }
     : { value: null, confidence: 0 };
 
-  // Amount requested
   let amountRequested: ExtractedAmountField = {
     value: null,
     amountMinor: null,
@@ -95,7 +91,6 @@ export function extractFromLines(lines: string[]): ExtractionOutput {
     }
   }
 
-  // Project start date
   let startDate: ExtractedFieldValue<string> = { value: null, confidence: 0 };
   if (candidates.project_start_date?.value) {
     const parsedStart = parseDate(candidates.project_start_date.value);
@@ -109,7 +104,6 @@ export function extractFromLines(lines: string[]): ExtractionOutput {
     }
   }
 
-  // Duration in months (explicit or computed from start + end dates)
   let durationMonths: ExtractedFieldValue<string> = { value: null, confidence: 0 };
   if (candidates.duration_months?.value) {
     const parsedDur = parseDurationMonths(candidates.duration_months.value);
@@ -136,7 +130,6 @@ export function extractFromLines(lines: string[]): ExtractionOutput {
     }
   }
 
-  // Contact email
   const contactEmail: ExtractedFieldValue<string> = candidates.contact_email?.value
     ? {
         value: candidates.contact_email.value,
@@ -144,7 +137,6 @@ export function extractFromLines(lines: string[]): ExtractionOutput {
       }
     : { value: null, confidence: 0 };
 
-  // Programme classification (prefer title + body text)
   const classificationText = [projectTitle.value ?? '', fullText].join('\n');
   const prog = classifyProgramme(classificationText);
 

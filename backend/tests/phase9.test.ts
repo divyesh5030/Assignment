@@ -43,7 +43,6 @@ describe('Phase 9: Large Seed Batch Builder, OpenAPI Spec, and Repo Completeness
     );
     expect(migrationFiles.length).toBeGreaterThanOrEqual(7);
 
-    // Full repo files live outside the ./backend container image when running inside api1
     const hasRepoParent = await fs
       .access(path.join(repoRoot, 'docker-compose.yml'))
       .then(() => true)

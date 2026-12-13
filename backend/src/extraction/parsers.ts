@@ -54,7 +54,6 @@ export function parseAmount(raw: string): ParsedAmount | null {
   else if (/€|\bEUR\b/i.test(trimmed)) currency = 'EUR';
   else if (/\$|\bUSD\b/i.test(trimmed)) currency = 'USD';
 
-  // Extract numeric part allowing spaces/commas as thousand separators and optional decimal
   const numMatch = trimmed.match(/(\d[\d\s,]*(?:\.\d{1,2})?)/);
   if (!numMatch) return null;
 
@@ -82,7 +81,6 @@ export function parseDate(raw: string): ParsedDate | null {
     .replace(/\b(\d{1,2})(st|nd|rd|th)\b/gi, '$1')
     .replace(/\s+/g, ' ');
 
-  // 1. ISO YYYY-MM-DD
   const isoMatch = cleaned.match(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/);
   if (isoMatch) {
     const dt = DateTime.fromObject(
@@ -98,7 +96,6 @@ export function parseDate(raw: string): ParsedDate | null {
     }
   }
 
-  // 2. "11 January 2027" or "1 October 2027"
   const dmyTextMatch = cleaned.match(/\b(\d{1,2})\s+([A-Za-z]+),?\s+(\d{4})\b/);
   if (dmyTextMatch) {
     const monthNum = MONTHS[dmyTextMatch[2]!.toLowerCase()];
@@ -117,7 +114,6 @@ export function parseDate(raw: string): ParsedDate | null {
     }
   }
 
-  // 3. "January 11, 2027"
   const mdyTextMatch = cleaned.match(/\b([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})\b/);
   if (mdyTextMatch) {
     const monthNum = MONTHS[mdyTextMatch[1]!.toLowerCase()];
@@ -136,7 +132,6 @@ export function parseDate(raw: string): ParsedDate | null {
     }
   }
 
-  // 4. Numeric dd/mm/yyyy or dd-mm-yyyy (read day-first; lower confidence if ambiguous <= 12)
   const slashMatch = cleaned.match(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})\b/);
   if (slashMatch) {
     const first = Number(slashMatch[1]);
@@ -178,7 +173,6 @@ export function parseDurationMonths(raw: string): ParsedDuration | null {
     }
   }
 
-  // Bare integer if isolated on a duration-labelled field
   const bareMatch = cleaned.match(/^(\d{1,3})$/);
   if (bareMatch) {
     const months = Number(bareMatch[1]);

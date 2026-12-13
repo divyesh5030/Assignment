@@ -17,7 +17,6 @@ export function createApplicantsRouter(dbExecutor: DbExecutor, enqueuer: JobEnqu
 
   router.get('/', asyncHandler(controller.list));
   router.get('/:id', asyncHandler(controller.getById));
-  // Only Admins can read decrypted IBAN, and every read is audited
   router.get('/:id/iban', requireRole('Admin'), asyncHandler(controller.getIban));
   router.post(
     '/',

@@ -5,9 +5,6 @@ import { getValidatedQuery } from '../middleware/validate.js';
 import { parseOptionalTimestamp } from '../utils/dates.js';
 import type { AuditQuery } from '../validators/audit.validator.js';
 
-/**
- * Controller for Admin keyset-paginated audit log inspection.
- */
 export function createAuditController() {
   return {
     list: async (req: Request, res: Response): Promise<void> => {

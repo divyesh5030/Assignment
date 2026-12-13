@@ -10,9 +10,6 @@ interface PageHeaderProps {
   actions?: ReactNode;
 }
 
-/**
- * Standard page header layout with optional breadcrumb back-link, subtitle/badges, and right-aligned actions.
- */
 export function PageHeader({
   title,
   subtitle,

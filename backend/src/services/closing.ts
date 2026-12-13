@@ -1,15 +1,5 @@
 import { DateTime } from 'luxon';
 
-/**
- * Converts a funding round's closing date (YYYY-MM-DD) and closing time (HH:MM)
- * interpreted in the organisation's IANA timezone into a UTC Date.
- *
- * Uses Luxon's DST handling:
- * - During spring-forward nonexistent local times (e.g. 01:30 when clocks jump 01:00 -> 02:00),
- *   Luxon shifts forward to the valid wall time after the gap.
- * - During fall-back ambiguous local times (e.g. 01:30 occurring twice), Luxon uses the
- *   first (pre-transition) occurrence deterministically.
- */
 export function computeClosingMomentUtc(
   closingDate: string,
   closingTime: string,

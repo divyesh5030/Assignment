@@ -12,9 +12,6 @@ import type {
   UpdateRuleInput,
 } from '../validators/rules.validator.js';
 
-/**
- * Controller for CRUD and ordering of automated review routing rules.
- */
 export function createRulesController() {
   return {
     list: async (req: Request, res: Response): Promise<void> => {

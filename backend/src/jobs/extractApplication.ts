@@ -110,7 +110,6 @@ export async function processExtractApplicationJob(deps: {
       for (const fp of fieldPayloads) {
         const existing = existingByField.get(fp.field);
         if (existing) {
-          // Never overwrite corrected_value / corrected_currency / corrected_by / corrected_at
           await tx.execute(
             `UPDATE application_values
              SET extracted_value = ?, extracted_currency = ?, confidence = ?

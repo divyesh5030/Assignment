@@ -436,8 +436,6 @@ export async function declareConflictAndVoidReviews(params: {
     });
   }
 
-  // Void any claimed or submitted reviews by this user for applications of this applicant
-  // that are still before Awarded / Declined / Disbursed
   const affectedRows = await tx.query<RowDataPacket[]>(
     `SELECT r.*
      FROM reviews r
@@ -547,7 +545,6 @@ export function filterReviewsForViewer(
     return reviews;
   }
 
-  // Reviewer hasn't submitted yet: hide peer scores, comments, and peer identities
   return reviews.map((r) => {
     const isOwn = r.reviewer_id === viewer.id;
     return {

@@ -2,9 +2,6 @@ import type { Request, Response } from 'express';
 import { getConfig } from '../config.js';
 import type { EventSubscriber } from '../routes/events.js';
 
-/**
- * Controller for Server-Sent Events streaming real-time organisation updates.
- */
 export function createEventsController(subscriber: EventSubscriber) {
   return {
     stream: (req: Request, res: Response): void => {

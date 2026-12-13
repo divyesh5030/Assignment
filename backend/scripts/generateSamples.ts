@@ -22,7 +22,6 @@ function buildPdf(draw: (doc: PDFKit.PDFDocument) => void): Promise<Buffer> {
 async function main(): Promise<void> {
   await fs.mkdir(samplesDir, { recursive: true });
 
-  // Sample 1: Standard clean layout (Education)
   const sample1 = await buildPdf((doc) => {
     doc.fontSize(16).text('Heron Foundation Grant Application');
     doc.moveDown();
@@ -42,7 +41,6 @@ async function main(): Promise<void> {
   });
   await fs.writeFile(path.join(samplesDir, 'sample-01-standard-education.pdf'), sample1);
 
-  // Sample 2: Complex multi-page layout with headers/footers, wrapped title, next-line value, 2 fields per line, multiple emails
   const sample2 = await buildPdf((doc) => {
     doc.fontSize(9).text('HERON REGIONAL GRANTS PROGRAMME 2027', 50, 30);
     doc.fontSize(11);
@@ -73,7 +71,6 @@ async function main(): Promise<void> {
   });
   await fs.writeFile(path.join(samplesDir, 'sample-02-complex-layout.pdf'), sample2);
 
-  // Sample 3: Odd date formats, USD currency, computed duration from start & end dates (Arts & culture)
   const sample3 = await buildPdf((doc) => {
     doc.fontSize(14).text('Cultural Heritage Grant Submission');
     doc.moveDown();
@@ -90,7 +87,6 @@ async function main(): Promise<void> {
   });
   await fs.writeFile(path.join(samplesDir, 'sample-03-odd-dates-usd.pdf'), sample3);
 
-  // Sample 4: Missing fields & ambiguous dd/mm/yyyy (Health)
   const sample4 = await buildPdf((doc) => {
     doc.fontSize(12).text('Community Health Drop-In Proposal');
     doc.moveDown();
@@ -104,9 +100,7 @@ async function main(): Promise<void> {
   });
   await fs.writeFile(path.join(samplesDir, 'sample-04-missing-fields.pdf'), sample4);
 
-  // Sample 5: Blank PDF (no text)
   const sample5 = await buildPdf((doc) => {
-    // Intentionally draw nothing
     doc.rect(50, 50, 10, 10);
   });
   await fs.writeFile(path.join(samplesDir, 'sample-05-blank.pdf'), sample5);

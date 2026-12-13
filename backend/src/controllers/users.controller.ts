@@ -11,9 +11,6 @@ import type { CreateUserInput, UpdateUserInput } from '../validators/users.valid
 
 const PUBLIC_USER_COLUMNS = ['id', 'org_id', 'email', 'name', 'role', 'timezone', 'active', 'created_at'];
 
-/**
- * Controller for tenant user directory and Admin user management endpoints.
- */
 export function createUsersController(dbExecutor: DbExecutor) {
   return {
     list: async (req: Request, res: Response): Promise<void> => {

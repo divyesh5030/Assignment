@@ -253,7 +253,6 @@ describe('Phase 3: PDF Extraction Pipeline', () => {
     expect(app1.amount_requested_minor).toBe(1575025);
     expect(app1.amount_currency).toBe('EUR');
     expect(app1.programme).toBe('Community');
-    // User-corrected field must NOT be overwritten
     expect(values.get('val-corrected')?.corrected_value).toBe('User Corrected Title');
 
     await processExtractApplicationJob({
@@ -271,5 +270,84 @@ describe('Phase 3: PDF Extraction Pipeline', () => {
       'application.extracted',
       'application.extraction_failed',
     ]);
+  });
+
+  it('extracts all three brief reference sample PDF layouts accurately', async () => {
+    const sample1Pdf = await makePdf((doc) => {
+      doc.fontSize(11);
+      doc.text('GRANT APPLICATION');
+      doc.text('Applicant: Lantern Reading Project');
+      doc.text('Charity number: 1158803');
+      doc.text('Project title: Reading buddies for primary schools');
+      doc.text('Amount requested: £24,000.00');
+      doc.text('Project start: 2027-01-20');
+      doc.text('Duration: 12 months');
+      doc.text('Contact: info@lanternreading.org.uk');
+      doc.moveDown();
+      doc.text('Summary');
+      doc.text('Volunteers read weekly with 200 pupils who are behind in reading.');
+    });
+
+    const out1 = await extractFromPdfBuffer(sample1Pdf);
+    expect(out1.applicant_name.value).toBe('Lantern Reading Project');
+    expect(out1.charity_number.value).toBe('1158803');
+    expect(out1.project_title.value).toBe('Reading buddies for primary schools');
+    expect(out1.amount_requested.amountMinor).toBe(2400000);
+    expect(out1.amount_requested.currency).toBe('GBP');
+    expect(out1.project_start_date.value).toBe('2027-01-20');
+    expect(out1.duration_months.value).toBe('12');
+    expect(out1.contact_email.value).toBe('info@lanternreading.org.uk');
+    expect(out1.suggested_programme.value).toBe('Education');
+
+    const sample2Pdf = await makePdf((doc) => {
+      doc.fontSize(11);
+      doc.text('Application for funding');
+      doc.text('Organisation name: Meadowbank Bee Keepers');
+      doc.text('Registered charity no. 1172290');
+      doc.text('Project: Pollinator corridors in town parks');
+      doc.text('Funding sought: €18,500');
+      doc.text('Start date: 9 February 2027');
+      doc.text('Project length: 18 months');
+      doc.text('Email: hive@meadowbankbees.org');
+      doc.moveDown();
+      doc.text('Planting wildflower strips and installing hives across six parks.');
+    });
+
+    const out2 = await extractFromPdfBuffer(sample2Pdf);
+    expect(out2.applicant_name.value).toBe('Meadowbank Bee Keepers');
+    expect(out2.charity_number.value).toBe('1172290');
+    expect(out2.project_title.value).toBe('Pollinator corridors in town parks');
+    expect(out2.amount_requested.amountMinor).toBe(1850000);
+    expect(out2.amount_requested.currency).toBe('EUR');
+    expect(out2.project_start_date.value).toBe('2027-02-09');
+    expect(out2.duration_months.value).toBe('18');
+    expect(out2.contact_email.value).toBe('hive@meadowbankbees.org');
+    expect(out2.suggested_programme.value).toBe('Environment');
+
+    const sample3Pdf = await makePdf((doc) => {
+      doc.fontSize(11);
+      doc.text('GRANT APPLICATION');
+      doc.text('Applicant: Quayside Recovery Café');
+      doc.text('Charity number: 1188410');
+      doc.text('Project title: Peer support café for people in recovery');
+      doc.text('Amount requested: $35,000.00');
+      doc.text('Project start: 2027-03-11');
+      doc.text('Duration: 24 months');
+      doc.text('Contact: team@quaysidecafe.org');
+      doc.moveDown();
+      doc.text('Summary');
+      doc.text('A daily café run by and for people recovering from addiction, with peer mentors.');
+    });
+
+    const out3 = await extractFromPdfBuffer(sample3Pdf);
+    expect(out3.applicant_name.value).toBe('Quayside Recovery Café');
+    expect(out3.charity_number.value).toBe('1188410');
+    expect(out3.project_title.value).toBe('Peer support café for people in recovery');
+    expect(out3.amount_requested.amountMinor).toBe(3500000);
+    expect(out3.amount_requested.currency).toBe('USD');
+    expect(out3.project_start_date.value).toBe('2027-03-11');
+    expect(out3.duration_months.value).toBe('24');
+    expect(out3.contact_email.value).toBe('team@quaysidecafe.org');
+    expect(out3.suggested_programme.value).toBe('Health');
   });
 });

@@ -5,9 +5,6 @@ import { recordAudit } from '../services/audit.js';
 import { computeClosingMomentUtc } from '../services/closing.js';
 import type { UpdateSettingsInput } from '../validators/settings.validator.js';
 
-/**
- * Controller for reading and updating organisation-level timezone, currency, and closing defaults.
- */
 export function createSettingsController() {
   return {
     get: async (req: Request, res: Response): Promise<void> => {

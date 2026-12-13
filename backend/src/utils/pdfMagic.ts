@@ -1,6 +1,3 @@
-/**
- * Verifies PDF magic bytes (%PDF-) at the start of the uploaded file buffer.
- */
 export function hasPdfMagicBytes(buffer: Buffer): boolean {
   if (buffer.length < 5) return false;
   return buffer.subarray(0, 5).toString('ascii') === '%PDF-';

@@ -42,7 +42,6 @@ export async function awardApplicationWithBudgetCheck(params: {
     );
   }
 
-  // Lock the funding round row inside the transaction to serialize concurrent awards
   const lockedRounds = await tx.query<RowDataPacket[]>(
     'SELECT * FROM funding_rounds WHERE org_id = ? AND id = ? FOR UPDATE',
     [tx.orgId, appRow.round_id]

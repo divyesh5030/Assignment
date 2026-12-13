@@ -38,7 +38,6 @@ export function ApplicationsListPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Filters & sorting
   const [roundId, setRoundId] = useState('');
   const [state, setState] = useState('');
   const [programme, setProgramme] = useState('');
@@ -50,7 +49,6 @@ export function ApplicationsListPage() {
   const [sortBy, setSortBy] = useState('received_at');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
-  // Cursor pagination history stack
   const [cursorStack, setCursorStack] = useState<string[]>([]);
   const [currentCursor, setCurrentCursor] = useState<string | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -250,7 +248,6 @@ export function ApplicationsListPage() {
         }
       />
 
-      {/* Summary KPI strip */}
       <div className="kpi-grid">
         <div className="kpi-card">
           <div className="kpi-head">
@@ -310,7 +307,6 @@ export function ApplicationsListPage() {
         </div>
       )}
 
-      {/* Quick state chips + detailed filter controls */}
       <div className="card">
         <div className="chip-bar" role="group" aria-label="Quick state filter">
           <button

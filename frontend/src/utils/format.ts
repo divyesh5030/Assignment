@@ -1,6 +1,3 @@
-/**
- * Formats integer minor currency units (pence/cents) using locale-aware currency formatting.
- */
 export function formatMoneyMinor(
   minor: number | null | undefined,
   currency: string | null | undefined = 'GBP'
@@ -17,17 +14,11 @@ export function formatMoneyMinor(
   }
 }
 
-/**
- * Formats fixed-point hundredths score integers into two-decimal strings.
- */
 export function formatScore(hundredths: number | null | undefined): string {
   if (hundredths === null || hundredths === undefined) return '—';
   return (hundredths / 100).toFixed(2);
 }
 
-/**
- * Formats an ISO/timestamp string in the caller's configured IANA timezone.
- */
 export function formatDateTime(
   value: string | null | undefined,
   timezone = 'UTC'

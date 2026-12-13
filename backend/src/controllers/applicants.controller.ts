@@ -35,9 +35,6 @@ function toPublicApplicant(row: RowDataPacket) {
   };
 }
 
-/**
- * Controller for applicant directory management, encrypted IBAN writes, and audited Admin IBAN reads.
- */
 export function createApplicantsController(enqueuer: JobEnqueuer) {
   return {
     list: async (req: Request, res: Response): Promise<void> => {

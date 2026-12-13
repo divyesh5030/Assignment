@@ -11,9 +11,6 @@ interface WorkflowActionsPanelProps {
   onRunMutation: (fn: () => Promise<void>, successMessage?: string) => Promise<void>;
 }
 
-/**
- * Displays role-gated workflow transitions and financial actions for an application.
- */
 export function WorkflowActionsPanel({
   app,
   users,

@@ -32,7 +32,6 @@ function groupPageItemsIntoLines(items: PositionedItem[]): string[] {
   const nonEmpty = items.filter((it) => it.str.trim().length > 0);
   if (nonEmpty.length === 0) return [];
 
-  // Sort top-to-bottom (higher y is higher on PDF page), then left-to-right
   nonEmpty.sort((a, b) => {
     if (Math.abs(a.y - b.y) > 3.5) return b.y - a.y;
     return a.x - b.x;
@@ -61,7 +60,6 @@ function groupPageItemsIntoLines(items: PositionedItem[]): string[] {
 
       if (i > 0) {
         const gap = curr.x - prevEnd;
-        // Large horizontal gap suggests separate column / second field on same line
         if (gap >= 18) {
           line += '\t';
         } else if (gap >= 1.5 && !line.endsWith(' ') && !text.startsWith(':')) {

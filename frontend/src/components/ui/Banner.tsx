@@ -1,16 +1,10 @@
 import { CopyButton } from './CopyButton';
 
-/**
- * Renders a dismissible-free error banner when error text is present.
- */
 export function ErrorBanner({ error }: { error: string | null | undefined }) {
   if (!error) return null;
   return <div className="banner banner-error">{error}</div>;
 }
 
-/**
- * Renders a one-time generated credential/secret alert with an inline copy action.
- */
 export function SecretAlertBanner({
   heading,
   secret,
@@ -42,9 +36,6 @@ export function SecretAlertBanner({
   );
 }
 
-/**
- * Renders a consistent loading or empty state placeholder.
- */
 export function DataState({
   loading,
   empty,

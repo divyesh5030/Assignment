@@ -102,7 +102,6 @@ describe('Phase 7: Reports, Streaming CSV Export, Audit Log', () => {
         }
         if (norm.includes('FROM applications a')) {
           queryCalls++;
-          // Simulate sorted received_at DESC with keyset pagination
           const sorted = [...rows].sort(
             (a, b) => b.received_at.getTime() - a.received_at.getTime()
           );
@@ -149,7 +148,6 @@ describe('Phase 7: Reports, Streaming CSV Export, Audit Log', () => {
       },
     };
 
-    // Batch size 2 across 5 rows -> proves multi-batch cursor streaming (3 batches)
     await processExportCsvJob({
       db,
       storage,
@@ -166,7 +164,7 @@ describe('Phase 7: Reports, Streaming CSV Export, Audit Log', () => {
 
     const csv = uploadedStreams.get('orgs/org-1/exports/applications-exp-1.csv')!;
     const lines = csv.trim().split('\n');
-    expect(lines).toHaveLength(6); // 1 header + 5 rows
+    expect(lines).toHaveLength(6);
     expect(lines[0]).toContain('id,round_id,round_name');
     expect(csv).toContain('"Oak, Trust & Co"');
     expect(csv).toContain('8.25');
@@ -270,7 +268,6 @@ describe('Phase 7: Reports, Streaming CSV Export, Audit Log', () => {
     });
     const officerTok = offLogin.body.token as string;
 
-    // Officer blocked from reports and audit
     const offReport = await invokeApp(app, {
       method: 'GET',
       url: '/api/reports/round-ranking',
@@ -285,7 +282,6 @@ describe('Phase 7: Reports, Streaming CSV Export, Audit Log', () => {
     });
     expect(offAudit.status).toBe(403);
 
-    // Admin reads audit log showing api_key_id
     const admAudit = await invokeApp(app, {
       method: 'GET',
       url: '/api/audit',
@@ -294,7 +290,6 @@ describe('Phase 7: Reports, Streaming CSV Export, Audit Log', () => {
     expect(admAudit.status).toBe(200);
     expect(admAudit.body.audit_logs[0].api_key_id).toBe('key-1');
 
-    // Request CSV export -> queued -> simulates worker done -> returns download_url
     const expCreate = await invokeApp(app, {
       method: 'POST',
       url: '/api/exports',

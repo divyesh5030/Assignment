@@ -16,7 +16,6 @@ export function RulesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Create form state
   const [name, setName] = useState('');
   const [combineOp, setCombineOp] = useState<'AND' | 'OR'>('AND');
   const [conditions, setConditions] = useState<Array<{

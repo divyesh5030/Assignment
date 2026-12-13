@@ -2,9 +2,6 @@ import { History } from 'lucide-react';
 import type { AuditLogRow } from '../../api/types';
 import { formatDateTime } from '../../utils/format';
 
-/**
- * Renders chronological application audit log events.
- */
 export function AuditHistoryPanel({
   history,
   timezone,

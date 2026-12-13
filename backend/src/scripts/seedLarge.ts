@@ -118,7 +118,6 @@ async function seedLarge(): Promise<void> {
   await runMigrations();
   const pool = getPool();
 
-  // Verify Org 1 exists (if user didn't run seed yet, fail cleanly with clear instruction)
   const [orgRows] = await pool.execute<RowDataPacket[]>(
     'SELECT id FROM organisations WHERE id = ? LIMIT 1',
     [SEED_IDS.org1]
@@ -133,7 +132,6 @@ async function seedLarge(): Promise<void> {
 
   const conn = await pool.getConnection();
   try {
-    // Tune session for rapid bulk insert while keeping FK/durability valid
     await conn.query('SET unique_checks = 0');
 
     const baseTs = Date.now() - LARGE_SEED_COUNT * 1000;

@@ -5,9 +5,6 @@ import { ForbiddenError } from '../middleware/errors.js';
 import { findTenantRowOrThrow } from '../utils/dbHelpers.js';
 import { hasApplicantConflict } from './reviewAssign.js';
 
-/**
- * Fetches an application in the caller's tenant and blocks Reviewers who have a declared conflict of interest.
- */
 export async function getAccessibleApplicationOrThrow(
   tenantDb: TenantDb,
   applicationId: string,
@@ -32,9 +29,6 @@ export async function getAccessibleApplicationOrThrow(
   return appRow;
 }
 
-/**
- * Verifies an Officer is allowed to act on an application (Admins bypass assignment ownership).
- */
 export function assertOfficerCanProcessApplication(
   appRow: RowDataPacket,
   authUser: AuthUser,

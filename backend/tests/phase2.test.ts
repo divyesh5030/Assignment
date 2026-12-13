@@ -258,7 +258,6 @@ describe('Phase 2: Applicants, IBAN Crypto & Auditing, Rounds, Settings, PDF Upl
     });
     const adminToken = admLogin.body.token as string;
 
-    // Officer creates applicant with IBAN
     const createRes = await invokeApp(app, {
       method: 'POST',
       url: '/api/applicants',
@@ -276,17 +275,14 @@ describe('Phase 2: Applicants, IBAN Crypto & Auditing, Rounds, Settings, PDF Upl
     expect(createRes.body.applicant.iban_encrypted).toBeUndefined();
     const applicantId = createRes.body.applicant.id as string;
 
-    // Admins notified via email
     expect(sentEmails).toHaveLength(1);
     expect(sentEmails[0]!.to).toEqual(['admin1@org1.test', 'admin2@org1.test']);
     expect(sentEmails[0]!.text).not.toContain('GB82WEST');
 
-    // Audit rows never store plain IBAN
     const ibanChangeLogs = db.auditLogs.filter((l) => l.action === 'applicant.iban_changed');
     expect(ibanChangeLogs).toHaveLength(1);
     expect(JSON.stringify(ibanChangeLogs[0])).not.toContain('GB82WEST');
 
-    // Officer cannot read IBAN back
     const offRead = await invokeApp(app, {
       method: 'GET',
       url: `/api/applicants/${applicantId}/iban`,
@@ -294,7 +290,6 @@ describe('Phase 2: Applicants, IBAN Crypto & Auditing, Rounds, Settings, PDF Upl
     });
     expect(offRead.status).toBe(403);
 
-    // Admin reads IBAN -> succeeds and writes audit row
     const admRead = await invokeApp(app, {
       method: 'GET',
       url: `/api/applicants/${applicantId}/iban`,
@@ -359,7 +354,6 @@ describe('Phase 2: Applicants, IBAN Crypto & Auditing, Rounds, Settings, PDF Upl
     });
     const token = loginRes.body.token as string;
 
-    // Create a round closing in the future (2099-07-15 17:00 Europe/London -> 16:00Z BST)
     const roundRes = await invokeApp(app, {
       method: 'POST',
       url: '/api/rounds',
@@ -374,7 +368,6 @@ describe('Phase 2: Applicants, IBAN Crypto & Auditing, Rounds, Settings, PDF Upl
     expect(roundRes.body.round.closing_at_utc).toBe('2099-07-15T16:00:00.000Z');
     const roundId = roundRes.body.round.id as string;
 
-    // Reject non-PDF disguised as .pdf
     const fakeUpload = buildMultipart(
       { round_id: roundId },
       {
@@ -395,7 +388,6 @@ describe('Phase 2: Applicants, IBAN Crypto & Auditing, Rounds, Settings, PDF Upl
     });
     expect(badRes.status).toBe(400);
 
-    // Accept valid PDF
     const validUpload = buildMultipart(
       { round_id: roundId },
       {

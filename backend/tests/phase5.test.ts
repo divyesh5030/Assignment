@@ -98,7 +98,7 @@ describe('Phase 5: Keyset Pagination, Presigned Detail, Presence, SSE, Optimisti
           pdf_filename: 'test.pdf',
           received_at: new Date('2026-06-01T12:00:00Z'),
           is_late: 0,
-          version: 3, // already updated twice!
+          version: 3,
           created_at: new Date(),
           updated_at: new Date(),
         },
@@ -139,7 +139,6 @@ describe('Phase 5: Keyset Pagination, Presigned Detail, Presence, SSE, Optimisti
     });
     const token = login.body.token as string;
 
-    // Stale version=1 submitted when DB is on version=3 -> 409 Conflict with current state
     const staleRes = await invokeApp(app, {
       method: 'POST',
       url: '/api/applications/app-1/pickup',
@@ -235,7 +234,6 @@ describe('Phase 5: Keyset Pagination, Presigned Detail, Presence, SSE, Optimisti
     });
     const token = login.body.token as string;
 
-    // Detail returns document_url and history
     const detail = await invokeApp(app, {
       method: 'GET',
       url: '/api/applications/app-1',
@@ -245,7 +243,6 @@ describe('Phase 5: Keyset Pagination, Presigned Detail, Presence, SSE, Optimisti
     expect(detail.body.document_url).toContain('X-Amz-Signature=abc');
     expect(detail.body.history).toHaveLength(1);
 
-    // Presence heartbeat + leave
     const hb = await invokeApp(app, {
       method: 'POST',
       url: '/api/applications/app-1/presence',
@@ -263,7 +260,6 @@ describe('Phase 5: Keyset Pagination, Presigned Detail, Presence, SSE, Optimisti
     expect(leave.status).toBe(200);
     expect(leave.body.viewers).toHaveLength(0);
 
-    // SSE stream test via in-process IncomingMessage/ServerResponse
     const sseData = await new Promise<string>((resolve) => {
       const reqStream = new PassThrough();
       const resSocket = new PassThrough();
