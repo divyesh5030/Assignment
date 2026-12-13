@@ -8,18 +8,15 @@ import {
   ShieldAlert,
   Star,
 } from 'lucide-react';
-import { apiFetch, ApiError } from '../api/client';
+import { apiFetch, getErrorMessage } from '../api/client';
 import type { Applicant, ConflictItem, ReviewPlace } from '../api/types';
-import {
-  formatDateTime,
-  formatMoneyMinor,
-  formatScore,
-  PriorityBadge,
-  StateBadge,
-} from '../components/StatusBadge';
+import { PriorityBadge, StateBadge } from '../components/StatusBadge';
 import { useToast } from '../components/Toast';
+import { ErrorBanner } from '../components/ui/Banner';
+import { PageHeader } from '../components/ui/PageHeader';
 import { useAuth } from '../hooks/useAuth';
 import { useOrgEvents } from '../hooks/useSse';
+import { formatDateTime, formatMoneyMinor, formatScore } from '../utils/format';
 
 export function MyReviewsPage() {
   const { user } = useAuth();
@@ -48,7 +45,7 @@ export function MyReviewsPage() {
       setConflicts(confRes.conflicts);
       setApplicants(applRes.applicants);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to load reviews');
+      setError(getErrorMessage(err, 'Failed to load reviews'));
     } finally {
       setLoading(false);
     }
@@ -71,7 +68,7 @@ export function MyReviewsPage() {
       pushToast('Review place claimed! Open the application to score.', 'success');
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not claim review');
+      setError(getErrorMessage(err, 'Could not claim review'));
     }
   };
 
@@ -94,7 +91,7 @@ export function MyReviewsPage() {
       );
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to declare conflict');
+      setError(getErrorMessage(err, 'Failed to declare conflict'));
     }
   };
 
@@ -105,7 +102,7 @@ export function MyReviewsPage() {
       pushToast('Conflict removed.', 'info');
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to remove conflict');
+      setError(getErrorMessage(err, 'Failed to remove conflict'));
     }
   };
 
@@ -114,14 +111,10 @@ export function MyReviewsPage() {
 
   return (
     <div>
-      <div className="page-header">
-        <div>
-          <h1>My Reviews &amp; Conflicts</h1>
-          <p className="page-subtitle">
-            Claim open review places, submit scores, and manage applicant conflicts of interest.
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        title="My Reviews & Conflicts"
+        subtitle="Claim open review places, submit scores, and manage applicant conflicts of interest."
+      />
 
       <div className="kpi-grid">
         <div className="kpi-card">
@@ -160,7 +153,7 @@ export function MyReviewsPage() {
         </div>
       </div>
 
-      {error && <div className="banner banner-error">{error}</div>}
+      <ErrorBanner error={error} />
 
       {loading ? (
         <div className="card empty-state">Loading reviews...</div>

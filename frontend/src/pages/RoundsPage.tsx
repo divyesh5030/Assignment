@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { CalendarClock, CheckCircle2, Lock, Pencil, Plus } from 'lucide-react';
-import { apiFetch, ApiError } from '../api/client';
+import { apiFetch, getErrorMessage } from '../api/client';
 import type { FundingRound } from '../api/types';
-import { formatDateTime, formatMoneyMinor } from '../components/StatusBadge';
+import { ErrorBanner } from '../components/ui/Banner';
+import { PageHeader } from '../components/ui/PageHeader';
 import { useAuth } from '../hooks/useAuth';
+import { formatDateTime, formatMoneyMinor } from '../utils/format';
 
 export function RoundsPage() {
   const { user, orgSettings } = useAuth();
@@ -28,7 +30,7 @@ export function RoundsPage() {
       const res = await apiFetch<{ rounds: FundingRound[] }>('/api/rounds');
       setRounds(res.rounds);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to load rounds');
+      setError(getErrorMessage(err, 'Failed to load rounds'));
     } finally {
       setLoading(false);
     }
@@ -63,17 +65,15 @@ export function RoundsPage() {
       setClosingDate('');
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Save failed');
+      setError(getErrorMessage(err, 'Save failed'));
     }
   };
 
   return (
     <div>
-      <div className="page-header">
-        <h1>Funding Rounds</h1>
-      </div>
+      <PageHeader title="Funding Rounds" />
 
-      {error && <div className="banner banner-error">{error}</div>}
+      <ErrorBanner error={error} />
       {msg && <div className="banner banner-success">{msg}</div>}
 
       {isAdmin && (

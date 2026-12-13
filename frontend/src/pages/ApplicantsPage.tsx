@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Building2, Copy, Eye, Lock, Pencil, Plus, Search, ShieldAlert } from 'lucide-react';
-import { apiFetch, ApiError } from '../api/client';
+import { Building2, Eye, Lock, Pencil, Plus, Search, ShieldAlert } from 'lucide-react';
+import { apiFetch, getErrorMessage } from '../api/client';
 import type { Applicant, ConflictItem } from '../api/types';
 import { useToast } from '../components/Toast';
+import { DataState, ErrorBanner } from '../components/ui/Banner';
+import { CopyButton } from '../components/ui/CopyButton';
+import { PageHeader } from '../components/ui/PageHeader';
+import { APPLICANT_TYPES } from '../constants/domain';
 import { useAuth } from '../hooks/useAuth';
 
 export function ApplicantsPage() {
@@ -35,7 +39,7 @@ export function ApplicantsPage() {
       setApplicants(aRes.applicants);
       setConflicts(cRes.conflicts);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to load applicants');
+      setError(getErrorMessage(err, 'Failed to load applicants'));
     } finally {
       setLoading(false);
     }
@@ -69,7 +73,7 @@ export function ApplicantsPage() {
       setIban('');
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Save failed');
+      setError(getErrorMessage(err, 'Save failed'));
     }
   };
 
@@ -80,7 +84,7 @@ export function ApplicantsPage() {
       setRevealedIbans((prev) => ({ ...prev, [id]: res.iban }));
       pushToast('IBAN decrypted and access audited.', 'info');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to reveal IBAN');
+      setError(getErrorMessage(err, 'Failed to reveal IBAN'));
     }
   };
 
@@ -100,7 +104,7 @@ export function ApplicantsPage() {
       }
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Conflict update failed');
+      setError(getErrorMessage(err, 'Conflict update failed'));
     }
   };
 
@@ -116,16 +120,12 @@ export function ApplicantsPage() {
 
   return (
     <div>
-      <div className="page-header">
-        <div>
-          <h1>Applicants</h1>
-          <p className="page-subtitle">
-            Manage applicant organisations, encrypted IBAN bank details, and conflicts of interest.
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        title="Applicants"
+        subtitle="Manage applicant organisations, encrypted IBAN bank details, and conflicts of interest."
+      />
 
-      {error && <div className="banner banner-error">{error}</div>}
+      <ErrorBanner error={error} />
 
       {isOfficerOrAdmin && (
         <div className="card">
@@ -141,10 +141,11 @@ export function ApplicantsPage() {
             <label className="field">
               Type
               <select value={type} onChange={(e) => setType(e.target.value as Applicant['type'])}>
-                <option value="Charity">Charity</option>
-                <option value="Social enterprise">Social enterprise</option>
-                <option value="Community group">Community group</option>
-                <option value="School">School</option>
+                {APPLICANT_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
               </select>
             </label>
             <label className="field">
@@ -183,7 +184,9 @@ export function ApplicantsPage() {
 
       <div className="card">
         <div className="row" style={{ justifyContent: 'space-between', marginBottom: '0.85rem' }}>
-          <h2 className="section-title" style={{ margin: 0 }}><Building2 size={17} /> Directory ({filtered.length})</h2>
+          <h2 className="section-title" style={{ margin: 0 }}>
+            <Building2 size={17} /> Directory ({filtered.length})
+          </h2>
           <div className="input-with-icon">
             <span className="input-icon">
               <Search size={14} />
@@ -197,11 +200,13 @@ export function ApplicantsPage() {
           </div>
         </div>
 
-        {loading ? (
-          <div className="empty-state">Loading applicants...</div>
-        ) : filtered.length === 0 ? (
-          <div className="empty-state">No applicants match your search.</div>
-        ) : (
+        <DataState
+          loading={loading}
+          empty={!loading && filtered.length === 0}
+          loadingText="Loading applicants..."
+          emptyText="No applicants match your search."
+        />
+        {!loading && filtered.length > 0 && (
           <div className="table-wrap">
             <table>
               <thead>
@@ -229,24 +234,22 @@ export function ApplicantsPage() {
                           <span className="muted">Not set</span>
                         ) : revealed !== undefined ? (
                           <div className="row" style={{ gap: '0.35rem' }}>
-                            <span className="mono" style={{ fontWeight: 600 }}>{revealed ?? 'Not set'}</span>
+                            <span className="mono" style={{ fontWeight: 600 }}>
+                              {revealed ?? 'Not set'}
+                            </span>
                             {revealed && (
-                              <button
-                                type="button"
-                                className="small"
-                                onClick={() => {
-                                  void navigator.clipboard?.writeText(revealed);
-                                  pushToast('IBAN copied to clipboard', 'info');
-                                }}
+                              <CopyButton
+                                value={revealed}
                                 title="Copy IBAN"
-                              >
-                                <Copy size={12} />
-                              </button>
+                                toastMessage="IBAN copied to clipboard"
+                              />
                             )}
                           </div>
                         ) : (
                           <div className="row">
-                            <span className="badge badge-neutral"><Lock size={11} /> Encrypted (AES-256-GCM)</span>
+                            <span className="badge badge-neutral">
+                              <Lock size={11} /> Encrypted (AES-256-GCM)
+                            </span>
                             {isAdmin && (
                               <button
                                 type="button"
@@ -281,7 +284,8 @@ export function ApplicantsPage() {
                             className={`small ${hasConflict ? 'danger' : ''}`}
                             onClick={() => void toggleConflict(a)}
                           >
-                            <ShieldAlert size={12} /> {hasConflict ? 'Remove Conflict' : 'Declare Conflict'}
+                            <ShieldAlert size={12} />{' '}
+                            {hasConflict ? 'Remove Conflict' : 'Declare Conflict'}
                           </button>
                         </div>
                       </td>

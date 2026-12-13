@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Building, Save, UserCog, UserPlus, Users } from 'lucide-react';
-import { apiFetch, ApiError } from '../api/client';
+import { apiFetch, getErrorMessage } from '../api/client';
 import type { OrgUserRow, UserRole } from '../api/types';
+import { ErrorBanner } from '../components/ui/Banner';
+import { PageHeader } from '../components/ui/PageHeader';
 import { useAuth } from '../hooks/useAuth';
 
 export function SettingsPage() {
@@ -53,7 +55,7 @@ export function SettingsPage() {
       await refreshMe();
       setMsg('Profile updated.');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Profile update failed');
+      setError(getErrorMessage(err, 'Profile update failed'));
     }
   };
 
@@ -73,7 +75,7 @@ export function SettingsPage() {
       await refreshMe();
       setMsg('Organisation settings updated (and round closing moments recalculated).');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Organisation settings update failed');
+      setError(getErrorMessage(err, 'Organisation settings update failed'));
     }
   };
 
@@ -98,17 +100,15 @@ export function SettingsPage() {
       setMsg('User created.');
       await loadUsers();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to create user');
+      setError(getErrorMessage(err, 'Failed to create user'));
     }
   };
 
   return (
     <div>
-      <div className="page-header">
-        <h1>Settings</h1>
-      </div>
+      <PageHeader title="Settings" />
 
-      {error && <div className="banner banner-error">{error}</div>}
+      <ErrorBanner error={error} />
       {msg && <div className="banner banner-success">{msg}</div>}
 
       <div className="grid-2">

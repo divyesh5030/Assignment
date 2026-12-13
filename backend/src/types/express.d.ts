@@ -14,6 +14,8 @@ declare global {
       authUser?: AuthUser;
       apiKeyContext?: ApiKeyContext;
       tenantDb?: TenantDb;
+      validatedBody?: unknown;
+      validatedQuery?: unknown;
     }
   }
 }

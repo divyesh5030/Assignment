@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, FileUp, Upload } from 'lucide-react';
-import { apiFetch, ApiError, getStoredToken } from '../api/client';
+import { apiFetch, getErrorMessage } from '../api/client';
 import type { Applicant, ApplicationSummary, FundingRound } from '../api/types';
 import { useToast } from '../components/Toast';
+import { ErrorBanner } from '../components/ui/Banner';
+import { PageHeader } from '../components/ui/PageHeader';
 
 export function UploadPage() {
   const navigate = useNavigate();
@@ -32,7 +34,7 @@ export function UploadPage() {
         const firstOpen = rRes.rounds.find((r) => !r.is_closed) ?? rRes.rounds[0];
         if (firstOpen) setRoundId(firstOpen.id);
       } catch (err) {
-        setError(err instanceof ApiError ? err.message : 'Failed to load form options');
+        setError(getErrorMessage(err, 'Failed to load form options'));
       }
     })();
   }, []);
@@ -71,25 +73,15 @@ export function UploadPage() {
       if (externalRef.trim()) form.append('external_reference', externalRef.trim());
       form.append('file', file);
 
-      const headers = new Headers();
-      const token = getStoredToken();
-      if (token) headers.set('Authorization', `Bearer ${token}`);
-
-      const res = await fetch('/api/applications', {
+      const json = await apiFetch<{ application: ApplicationSummary }>('/api/applications', {
         method: 'POST',
-        headers,
         body: form,
-        credentials: 'include',
       });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json?.error?.message ?? 'Upload failed');
-      }
-      const created = json.application as ApplicationSummary;
+      const created = json.application;
       pushToast('PDF uploaded! Extraction queued.', 'success');
       navigate(`/applications/${created.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Upload failed');
+      setError(getErrorMessage(err, 'Upload failed'));
     } finally {
       setSubmitting(false);
     }
@@ -97,16 +89,12 @@ export function UploadPage() {
 
   return (
     <div>
-      <div className="page-header">
-        <div>
-          <h1>Upload Grant Application (PDF)</h1>
-          <p className="page-subtitle">
-            Upload a digital PDF (max 10 MB) to start automatic field extraction.
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        title="Upload Grant Application (PDF)"
+        subtitle="Upload a digital PDF (max 10 MB) to start automatic field extraction."
+      />
 
-      {error && <div className="banner banner-error">{error}</div>}
+      <ErrorBanner error={error} />
       {selectedRound?.is_closed && (
         <div className="banner banner-warning">
           <div className="row">

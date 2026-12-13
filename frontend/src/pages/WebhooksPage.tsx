@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Activity, CheckCircle2, Copy, Plus, Trash2, Webhook, XCircle } from 'lucide-react';
-import { apiFetch, ApiError } from '../api/client';
+import { Activity, CheckCircle2, Plus, Trash2, Webhook, XCircle } from 'lucide-react';
+import { apiFetch, getErrorMessage } from '../api/client';
 import type { WebhookDeliveryRow, WebhookRow } from '../api/types';
-import { formatDateTime } from '../components/StatusBadge';
 import { useToast } from '../components/Toast';
+import { DataState, ErrorBanner, SecretAlertBanner } from '../components/ui/Banner';
+import { PageHeader } from '../components/ui/PageHeader';
+import { WEBHOOK_EVENTS } from '../constants/domain';
 import { useAuth } from '../hooks/useAuth';
-
-const ALL_EVENTS = [
-  'application.status_changed',
-  'application.awarded',
-  'application.disbursed',
-] as const;
+import { formatDateTime } from '../utils/format';
 
 export function WebhooksPage() {
   const { user } = useAuth();
@@ -23,7 +20,7 @@ export function WebhooksPage() {
   const [createdSecret, setCreatedSecret] = useState<string | null>(null);
 
   const [url, setUrl] = useState('');
-  const [events, setEvents] = useState<string[]>([...ALL_EVENTS]);
+  const [events, setEvents] = useState<string[]>([...WEBHOOK_EVENTS]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -32,7 +29,7 @@ export function WebhooksPage() {
       const res = await apiFetch<{ webhooks: WebhookRow[] }>('/api/webhooks');
       setWebhooks(res.webhooks);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to load webhooks');
+      setError(getErrorMessage(err, 'Failed to load webhooks'));
     } finally {
       setLoading(false);
     }
@@ -56,7 +53,7 @@ export function WebhooksPage() {
       pushToast('Webhook endpoint registered.', 'success');
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to register webhook');
+      setError(getErrorMessage(err, 'Failed to register webhook'));
     }
   };
 
@@ -69,7 +66,7 @@ export function WebhooksPage() {
       pushToast(`Webhook ${w.enabled ? 'disabled' : 'enabled'}.`, 'info');
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Toggle failed');
+      setError(getErrorMessage(err, 'Toggle failed'));
     }
   };
 
@@ -83,7 +80,7 @@ export function WebhooksPage() {
       pushToast('Webhook deleted.', 'info');
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Delete failed');
+      setError(getErrorMessage(err, 'Delete failed'));
     }
   };
 
@@ -95,45 +92,29 @@ export function WebhooksPage() {
       );
       setDeliveries(res.deliveries);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to load deliveries');
+      setError(getErrorMessage(err, 'Failed to load deliveries'));
     }
   };
 
   return (
     <div>
-      <div className="page-header">
-        <div>
-          <h1>Webhooks</h1>
-          <p className="page-subtitle">
-            Receive HMAC-SHA256 signed event payloads with automatic exponential backoff retries.
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        title="Webhooks"
+        subtitle="Receive HMAC-SHA256 signed event payloads with automatic exponential backoff retries."
+      />
 
-      {error && <div className="banner banner-error">{error}</div>}
-      {createdSecret && (
-        <div className="banner banner-success">
-          <div style={{ flex: 1 }}>
-            <strong>Webhook signing secret (HMAC-SHA256):</strong>
-            <div className="mono" style={{ marginTop: '0.2rem', userSelect: 'all' }}>
-              {createdSecret}
-            </div>
-          </div>
-          <button
-            type="button"
-            className="primary small"
-            onClick={() => {
-              void navigator.clipboard?.writeText(createdSecret);
-              pushToast('Signing secret copied!', 'success');
-            }}
-          >
-            <Copy size={13} /> Copy Secret
-          </button>
-        </div>
-      )}
+      <ErrorBanner error={error} />
+      <SecretAlertBanner
+        heading="Webhook signing secret (HMAC-SHA256):"
+        secret={createdSecret}
+        copyLabel="Copy Secret"
+        copyToast="Signing secret copied!"
+      />
 
       <div className="card">
-        <h2 className="section-title"><Plus size={16} /> Register Webhook</h2>
+        <h2 className="section-title">
+          <Plus size={16} /> Register Webhook
+        </h2>
         <form onSubmit={(e) => void handleCreate(e)} style={{ display: 'grid', gap: '0.75rem' }}>
           <label className="field">
             Endpoint URL
@@ -146,7 +127,7 @@ export function WebhooksPage() {
             />
           </label>
           <div className="row">
-            {ALL_EVENTS.map((ev) => (
+            {WEBHOOK_EVENTS.map((ev) => (
               <label key={ev} className="row" style={{ gap: '0.35rem' }}>
                 <input
                   type="checkbox"
@@ -170,11 +151,13 @@ export function WebhooksPage() {
       </div>
 
       <div className="card">
-        {loading ? (
-          <div className="empty-state">Loading webhooks...</div>
-        ) : webhooks.length === 0 ? (
-          <div className="empty-state">No webhooks registered.</div>
-        ) : (
+        <DataState
+          loading={loading}
+          empty={!loading && webhooks.length === 0}
+          loadingText="Loading webhooks..."
+          emptyText="No webhooks registered."
+        />
+        {!loading && webhooks.length > 0 && (
           <div className="table-wrap">
             <table>
               <thead>
@@ -249,7 +232,9 @@ export function WebhooksPage() {
                 <tbody>
                   {deliveries.map((d) => (
                     <tr key={d.id}>
-                      <td className="num">{formatDateTime(d.last_attempt_at ?? d.created_at, user?.timezone)}</td>
+                      <td className="num">
+                        {formatDateTime(d.last_attempt_at ?? d.created_at, user?.timezone)}
+                      </td>
                       <td className="mono">{d.event}</td>
                       <td>
                         <span

@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ClipboardList, Inbox, Timer, Trophy, Users, Wallet } from 'lucide-react';
-import { apiFetch, ApiError } from '../api/client';
+import { apiFetch, getErrorMessage } from '../api/client';
 import type { FundingRound } from '../api/types';
-import { formatMoneyMinor, StateBadge } from '../components/StatusBadge';
+import { StateBadge } from '../components/StatusBadge';
+import { ErrorBanner } from '../components/ui/Banner';
+import { PageHeader } from '../components/ui/PageHeader';
+import { formatMoneyMinor } from '../utils/format';
 
 export function ReportsPage() {
   const [rounds, setRounds] = useState<FundingRound[]>([]);
@@ -51,7 +54,7 @@ export function ReportsPage() {
       setDecisionTimes(decRes);
       setPendingReviews(pendRes);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to load reports');
+      setError(getErrorMessage(err, 'Failed to load reports'));
     } finally {
       setLoading(false);
     }
@@ -68,14 +71,10 @@ export function ReportsPage() {
 
   return (
     <div>
-      <div className="page-header">
-        <div>
-          <h1>Admin Reports</h1>
-          <p className="page-subtitle">
-            Round rankings, budget utilisation by programme, decision turnaround, and reviewer workload.
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        title="Admin Reports"
+        subtitle="Round rankings, budget utilisation by programme, decision turnaround, and reviewer workload."
+      />
 
       <div className="card">
         <div className="form-grid">
@@ -101,7 +100,7 @@ export function ReportsPage() {
         </div>
       </div>
 
-      {error && <div className="banner banner-error">{error}</div>}
+      <ErrorBanner error={error} />
 
       {loading ? (
         <div className="card empty-state">Loading reports...</div>

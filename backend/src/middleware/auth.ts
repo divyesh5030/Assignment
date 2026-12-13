@@ -5,6 +5,7 @@ import { getConfig } from '../config.js';
 import type { DbExecutor } from '../db.js';
 import { TenantDb } from '../db.js';
 import { ForbiddenError, UnauthorizedError } from './errors.js';
+export { isValidTimezone } from '../utils/dates.js';
 
 export type UserRole = 'Officer' | 'Reviewer' | 'Admin';
 
@@ -25,15 +26,6 @@ export interface JwtPayload {
 }
 
 export const AUTH_COOKIE_NAME = 'heron_token';
-
-export function isValidTimezone(tz: string): boolean {
-  try {
-    Intl.DateTimeFormat(undefined, { timeZone: tz });
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 export async function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, 10);

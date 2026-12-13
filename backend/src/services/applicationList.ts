@@ -231,3 +231,26 @@ export function extractCursorValueFromRow(
         : null;
   }
 }
+
+/**
+ * Slices an N+1 keyset query result and encodes next_cursor when another page exists.
+ */
+export function buildApplicationCursorPage<T extends Record<string, unknown>>(
+  rows: T[],
+  built: { sortBy: ApplicationSortBy; sortDir: SortDirection; limit: number }
+): { items: T[]; nextCursor: string | null; hasMore: boolean } {
+  const hasMore = rows.length > built.limit;
+  const items = hasMore ? rows.slice(0, built.limit) : rows;
+  const lastItem = items[items.length - 1];
+  const nextCursor =
+    hasMore && lastItem
+      ? encodeCursor({
+          sortBy: built.sortBy,
+          sortDir: built.sortDir,
+          v: extractCursorValueFromRow(lastItem, built.sortBy),
+          id: String(lastItem.id),
+        })
+      : null;
+
+  return { items, nextCursor, hasMore };
+}

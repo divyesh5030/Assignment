@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Ban, Copy, ExternalLink, KeyRound, Plus } from 'lucide-react';
-import { apiFetch, ApiError } from '../api/client';
+import { Ban, ExternalLink, KeyRound, Plus } from 'lucide-react';
+import { apiFetch, getErrorMessage } from '../api/client';
 import type { ApiKeyRow } from '../api/types';
-import { formatDateTime } from '../components/StatusBadge';
 import { useToast } from '../components/Toast';
+import { DataState, ErrorBanner, SecretAlertBanner } from '../components/ui/Banner';
+import { PageHeader } from '../components/ui/PageHeader';
 import { useAuth } from '../hooks/useAuth';
+import { formatDateTime } from '../utils/format';
 
 export function ApiKeysPage() {
   const { user } = useAuth();
@@ -24,7 +26,7 @@ export function ApiKeysPage() {
       const res = await apiFetch<{ api_keys: ApiKeyRow[] }>('/api/api-keys');
       setKeys(res.api_keys);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to load API keys');
+      setError(getErrorMessage(err, 'Failed to load API keys'));
     } finally {
       setLoading(false);
     }
@@ -48,7 +50,7 @@ export function ApiKeysPage() {
       pushToast('API key generated.', 'success');
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to create API key');
+      setError(getErrorMessage(err, 'Failed to create API key'));
     }
   };
 
@@ -59,48 +61,34 @@ export function ApiKeysPage() {
       pushToast('API key revoked.', 'info');
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to revoke key');
+      setError(getErrorMessage(err, 'Failed to revoke key'));
     }
   };
 
   return (
     <div>
-      <div className="page-header">
-        <div>
-          <h1>Public API Keys</h1>
-          <p className="page-subtitle">
-            Manage scoped API keys for `/api/v1/*` (60 requests/min per key).
-          </p>
-        </div>
-        <a href="/api/docs" target="_blank" rel="noreferrer" className="btn">
-          <ExternalLink size={15} /> OpenAPI / Swagger Docs
-        </a>
-      </div>
+      <PageHeader
+        title="Public API Keys"
+        subtitle="Manage scoped API keys for `/api/v1/*` (60 requests/min per key)."
+        actions={
+          <a href="/api/docs" target="_blank" rel="noreferrer" className="btn">
+            <ExternalLink size={15} /> OpenAPI / Swagger Docs
+          </a>
+        }
+      />
 
-      {error && <div className="banner banner-error">{error}</div>}
-      {createdSecret && (
-        <div className="banner banner-success">
-          <div style={{ flex: 1 }}>
-            <strong>Copy your new API key now (shown once only):</strong>
-            <div className="mono" style={{ marginTop: '0.25rem', userSelect: 'all' }}>
-              {createdSecret}
-            </div>
-          </div>
-          <button
-            type="button"
-            className="primary small"
-            onClick={() => {
-              void navigator.clipboard?.writeText(createdSecret);
-              pushToast('API key copied!', 'success');
-            }}
-          >
-            <Copy size={13} /> Copy Key
-          </button>
-        </div>
-      )}
+      <ErrorBanner error={error} />
+      <SecretAlertBanner
+        heading="Copy your new API key now (shown once only):"
+        secret={createdSecret}
+        copyLabel="Copy Key"
+        copyToast="API key copied!"
+      />
 
       <div className="card">
-        <h2 className="section-title"><Plus size={16} /> Create API Key</h2>
+        <h2 className="section-title">
+          <Plus size={16} /> Create API Key
+        </h2>
         <form onSubmit={(e) => void handleCreate(e)} className="form-grid">
           <label className="field">
             Key Name
@@ -125,11 +113,13 @@ export function ApiKeysPage() {
       </div>
 
       <div className="card">
-        {loading ? (
-          <div className="empty-state">Loading API keys...</div>
-        ) : keys.length === 0 ? (
-          <div className="empty-state">No API keys created yet.</div>
-        ) : (
+        <DataState
+          loading={loading}
+          empty={!loading && keys.length === 0}
+          loadingText="Loading API keys..."
+          emptyText="No API keys created yet."
+        />
+        {!loading && keys.length > 0 && (
           <div className="table-wrap">
             <table>
               <thead>

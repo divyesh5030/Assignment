@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Filter, KeyRound, ScrollText, User } from 'lucide-react';
-import { apiFetch, ApiError } from '../api/client';
+import { apiFetch, getErrorMessage } from '../api/client';
 import type { AuditLogRow } from '../api/types';
-import { formatDateTime } from '../components/StatusBadge';
+import { ErrorBanner } from '../components/ui/Banner';
+import { PageHeader } from '../components/ui/PageHeader';
 import { useAuth } from '../hooks/useAuth';
+import { formatDateTime } from '../utils/format';
 
 export function AuditPage() {
   const { user } = useAuth();
@@ -38,7 +40,7 @@ export function AuditPage() {
       setNextCursor(res.next_cursor);
       setHasMore(res.has_more);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to load audit log');
+      setError(getErrorMessage(err, 'Failed to load audit log'));
     } finally {
       setLoading(false);
     }
@@ -50,9 +52,7 @@ export function AuditPage() {
 
   return (
     <div>
-      <div className="page-header">
-        <h1>Audit Log</h1>
-      </div>
+      <PageHeader title="Audit Log" />
 
       <div className="card">
         <h2 className="section-title"><Filter size={16} /> Filters</h2>
@@ -103,7 +103,7 @@ export function AuditPage() {
         </div>
       </div>
 
-      {error && <div className="banner banner-error">{error}</div>}
+      <ErrorBanner error={error} />
 
       <div className="card">
         <h2 className="section-title"><ScrollText size={17} /> Events</h2>

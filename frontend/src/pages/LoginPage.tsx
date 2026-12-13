@@ -14,7 +14,8 @@ import {
   Shield,
   ShieldCheck,
 } from 'lucide-react';
-import { ApiError } from '../api/client';
+import { getErrorMessage } from '../api/client';
+import { ErrorBanner } from '../components/ui/Banner';
 import { useAuth } from '../hooks/useAuth';
 
 const DEMO_ACCOUNTS = [
@@ -76,7 +77,7 @@ export function LoginPage() {
       await login(email, password);
       navigate('/applications', { replace: true });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Login failed');
+      setError(getErrorMessage(err, 'Login failed'));
     } finally {
       setSubmitting(false);
     }
@@ -95,7 +96,7 @@ export function LoginPage() {
                 <div style={{ fontSize: '1.25rem', fontWeight: 700, lineHeight: 1.15 }}>
                   Heron Grants
                 </div>
-                <div style={{ fontSize: '0.78rem', color: '#c7d2fe' }}>
+                <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
                   Multi-Tenant Grant Management
                 </div>
               </div>
@@ -153,7 +154,7 @@ export function LoginPage() {
             </div>
           </div>
 
-          <div style={{ fontSize: '0.76rem', color: '#c7d2fe', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+          <div style={{ fontSize: '0.76rem', color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
             <Lock size={14} /> Every mutation is verified and recorded in the organisation audit log.
           </div>
         </div>
@@ -166,7 +167,7 @@ export function LoginPage() {
             Enter your credentials or click a demo account below to pre-fill.
           </p>
 
-          {error && <div className="banner banner-error">{error}</div>}
+          <ErrorBanner error={error} />
 
           <form onSubmit={(e) => void handleSubmit(e)} style={{ display: 'grid', gap: '0.85rem' }}>
             <label className="field">

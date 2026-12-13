@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, CheckCircle2, Plus, SlidersHorizontal, Trash2, XCircle } from 'lucide-react';
-import { apiFetch, ApiError } from '../api/client';
+import { apiFetch, getErrorMessage } from '../api/client';
 import type { Applicant, OrgUserRow, ReviewRule, RuleCondition } from '../api/types';
 import { PriorityBadge } from '../components/StatusBadge';
 import { useToast } from '../components/Toast';
+import { ErrorBanner } from '../components/ui/Banner';
+import { PageHeader } from '../components/ui/PageHeader';
+import { REVIEW_PRIORITIES } from '../constants/domain';
 
 export function RulesPage() {
   const { pushToast } = useToast();
@@ -41,7 +44,7 @@ export function RulesPage() {
       setUsers(uRes.users);
       setApplicants(aRes.applicants);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to load rules');
+      setError(getErrorMessage(err, 'Failed to load rules'));
     } finally {
       setLoading(false);
     }
@@ -97,7 +100,7 @@ export function RulesPage() {
       pushToast('Rule created.', 'success');
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to create rule');
+      setError(getErrorMessage(err, 'Failed to create rule'));
     }
   };
 
@@ -115,7 +118,7 @@ export function RulesPage() {
       });
       setRules(res.rules);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Reorder failed');
+      setError(getErrorMessage(err, 'Reorder failed'));
     }
   };
 
@@ -128,7 +131,7 @@ export function RulesPage() {
       });
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Toggle failed');
+      setError(getErrorMessage(err, 'Toggle failed'));
     }
   };
 
@@ -138,17 +141,15 @@ export function RulesPage() {
       await apiFetch(`/api/rules/${id}`, { method: 'DELETE' });
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Delete failed');
+      setError(getErrorMessage(err, 'Delete failed'));
     }
   };
 
   return (
     <div>
-      <div className="page-header">
-        <h1>Review Routing Rules</h1>
-      </div>
+      <PageHeader title="Review Routing Rules" />
 
-      {error && <div className="banner banner-error">{error}</div>}
+      <ErrorBanner error={error} />
 
       <div className="card">
         <h2 className="section-title"><Plus size={16} /> Add Rule</h2>
@@ -309,10 +310,11 @@ export function RulesPage() {
                     setPriority(e.target.value as 'Low' | 'Normal' | 'High' | 'Urgent')
                   }
                 >
-                  <option value="Low">Low</option>
-                  <option value="Normal">Normal</option>
-                  <option value="High">High</option>
-                  <option value="Urgent">Urgent</option>
+                  {REVIEW_PRIORITIES.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
                 </select>
               </label>
               {groupType === 'named_users' && (

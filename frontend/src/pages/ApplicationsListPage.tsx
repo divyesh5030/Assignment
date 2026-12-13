@@ -11,42 +11,21 @@ import {
   Star,
   Upload,
 } from 'lucide-react';
-import { apiFetch, ApiError } from '../api/client';
+import { apiFetch, getErrorMessage } from '../api/client';
 import type {
   ApplicationSummary,
   CsvExportRow,
   FundingRound,
   OrgUserRow,
 } from '../api/types';
-import {
-  formatDateTime,
-  formatMoneyMinor,
-  formatScore,
-  ProcessingBadge,
-  StateBadge,
-} from '../components/StatusBadge';
+import { ProcessingBadge, StateBadge } from '../components/StatusBadge';
 import { useToast } from '../components/Toast';
+import { ErrorBanner } from '../components/ui/Banner';
+import { PageHeader } from '../components/ui/PageHeader';
+import { APPLICATION_STATES, PROGRAMME_CATEGORIES } from '../constants/domain';
 import { useAuth } from '../hooks/useAuth';
 import { useOrgEvents } from '../hooks/useSse';
-
-const STATES = [
-  'Submitted',
-  'Eligibility',
-  'In review',
-  'Scored',
-  'Awarded',
-  'Declined',
-  'Disbursed',
-] as const;
-
-const PROGRAMMES = [
-  'Education',
-  'Health',
-  'Environment',
-  'Arts and culture',
-  'Community',
-  'Other',
-] as const;
+import { formatDateTime, formatMoneyMinor, formatScore } from '../utils/format';
 
 export function ApplicationsListPage() {
   const { user } = useAuth();
@@ -125,7 +104,7 @@ export function ApplicationsListPage() {
       setNextCursor(data.next_cursor);
       setHasMore(data.has_more);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to load applications');
+      setError(getErrorMessage(err, 'Failed to load applications'));
     } finally {
       setLoading(false);
     }
@@ -238,7 +217,7 @@ export function ApplicationsListPage() {
       });
       pushToast('CSV export queued in background.', 'info');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to start CSV export');
+      setError(getErrorMessage(err, 'Failed to start CSV export'));
     }
   };
 
@@ -251,27 +230,25 @@ export function ApplicationsListPage() {
 
   return (
     <div>
-      <div className="page-header">
-        <div>
-          <h1>Applications</h1>
-          <p className="page-subtitle">
-            Browse, filter, and export grant applications across funding rounds.
-          </p>
-        </div>
-        <div className="row">
-          <button type="button" onClick={() => void handleStartExport()}>
-            <Download size={15} /> Export CSV
-          </button>
-          <button type="button" onClick={() => void loadApplications()}>
-            <RefreshCw size={15} /> Refresh
-          </button>
-          {(user?.role === 'Officer' || user?.role === 'Admin') && (
-            <Link to="/upload" className="btn primary">
-              <Upload size={15} /> Upload PDF
-            </Link>
-          )}
-        </div>
-      </div>
+      <PageHeader
+        title="Applications"
+        subtitle="Browse, filter, and export grant applications across funding rounds."
+        actions={
+          <>
+            <button type="button" onClick={() => void handleStartExport()}>
+              <Download size={15} /> Export CSV
+            </button>
+            <button type="button" onClick={() => void loadApplications()}>
+              <RefreshCw size={15} /> Refresh
+            </button>
+            {(user?.role === 'Officer' || user?.role === 'Admin') && (
+              <Link to="/upload" className="btn primary">
+                <Upload size={15} /> Upload PDF
+              </Link>
+            )}
+          </>
+        }
+      />
 
       {/* Summary KPI strip */}
       <div className="kpi-grid">
@@ -346,7 +323,7 @@ export function ApplicationsListPage() {
           >
             All states
           </button>
-          {STATES.map((s) => (
+          {APPLICATION_STATES.map((s) => (
             <button
               key={s}
               type="button"
@@ -395,7 +372,7 @@ export function ApplicationsListPage() {
               }}
             >
               <option value="">All programmes</option>
-              {PROGRAMMES.map((p) => (
+              {PROGRAMME_CATEGORIES.map((p) => (
                 <option key={p} value={p}>
                   {p}
                 </option>
@@ -511,7 +488,7 @@ export function ApplicationsListPage() {
         </div>
       </div>
 
-      {error && <div className="banner banner-error">{error}</div>}
+      <ErrorBanner error={error} />
 
       <div className="card">
         {loading ? (

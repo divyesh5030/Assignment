@@ -1,3 +1,6 @@
+import type { RowDataPacket } from 'mysql2/promise';
+import { parseJsonColumn } from '../utils/dbHelpers.js';
+
 export type ConditionField = 'amount' | 'programme' | 'applicant_type' | 'applicant';
 export type ConditionOperator = 'equals' | 'not_equals' | 'greater_than' | 'less_than' | 'is_one_of';
 export type CombineOperator = 'AND' | 'OR';
@@ -145,5 +148,26 @@ export function evaluateRulesEngine(
     reviewerGroupType: 'all_reviewers',
     namedUserIds: [],
     priority: 'Normal',
+  };
+}
+
+/**
+ * Maps a raw database review_rules row into a typed ReviewRuleRecord.
+ */
+export function rowToRuleRecord(row: RowDataPacket): ReviewRuleRecord {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    sort_order: Number(row.sort_order),
+    enabled: Boolean(row.enabled),
+    combine_operator: row.combine_operator as CombineOperator,
+    conditions: parseJsonColumn<RuleCondition[]>(row.conditions_json, []),
+    outcome_type: row.outcome_type as 'review' | 'decline',
+    review_count:
+      row.review_count !== null && row.review_count !== undefined ? Number(row.review_count) : null,
+    reviewer_group_type: (row.reviewer_group_type ?? null) as ReviewerGroupType | null,
+    named_user_ids: parseJsonColumn<string[] | null>(row.named_user_ids_json, null),
+    priority: (row.priority ?? null) as ReviewPriority | null,
+    decline_reason: row.decline_reason ? String(row.decline_reason) : null,
   };
 }
