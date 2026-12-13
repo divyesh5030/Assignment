@@ -234,6 +234,7 @@ export function getPool(): Pool {
       timezone: 'Z',
       dateStrings: false,
       multipleStatements: false,
+      allowPublicKeyRetrieval: true,
     });
   }
   return pool;
