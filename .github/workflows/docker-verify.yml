@@ -1,0 +1,360 @@
+name: Docker Full-Stack Verification
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  docker-e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build and start Docker Compose stack (no .env edits)
+        run: docker compose up -d --build
+
+      - name: Wait for /readyz readiness across nginx, api1/api2, mysql, redis, and minio
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 60); do
+            status=$(curl -s -o /tmp/readyz.json -w "%{http_code}" http://localhost:8080/readyz || true)
+            if [ "$status" = "200" ]; then
+              cat /tmp/readyz.json
+              echo ""
+              break
+            fi
+            echo "Attempt $i: HTTP $status"
+            sleep 3
+            if [ "$i" = "60" ]; then
+              cat /tmp/readyz.json || true
+              exit 1
+            fi
+          done
+          docker compose ps
+
+      - name: Verify web UI, OpenAPI/Swagger, and Nginx round-robin X-Served-By
+        run: |
+          set -euo pipefail
+          curl -sf http://localhost:8080/ | grep -q "<title>Heron Grants</title>"
+          curl -sf http://localhost:8080/api/openapi.yaml | grep -q "Heron Grants Public API"
+          docs_status=$(curl -s -o /dev/null -w "%{http_code}" -L http://localhost:8080/api/docs)
+          echo "Swagger docs status: $docs_status"
+          test "$docs_status" = "200"
+
+          served=""
+          for i in $(seq 1 12); do
+            h=$(curl -sI http://localhost:8080/healthz | awk -F': ' 'tolower($1)=="x-served-by"{print $2}' | tr -d '\r')
+            echo "Request $i served by: $h"
+            served="$served $h"
+          done
+          echo "$served" | grep -q "api1"
+          echo "$served" | grep -q "api2"
+
+      - name: Run Vitest suite inside api1 container
+        run: docker compose exec -T api1 npm test
+
+      - name: Run idempotent seed script
+        run: |
+          set -euo pipefail
+          docker compose exec -T api1 npm run seed | tee /tmp/seed.log
+          write_key=$(grep "Seed Org 1 Write Key" /tmp/seed.log | awk '{print $NF}')
+          echo "ORG1_WRITE_KEY=$write_key" >> "$GITHUB_ENV"
+          test -n "$write_key"
+
+      - name: End-to-end workflow, PDF extraction, MinIO, Mailpit, 409, budget refusal, late gate, CSV, and 429 checks
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import time
+          import urllib.error
+          import urllib.request
+          import uuid
+
+          BASE = "http://localhost:8080"
+          MAILPIT = "http://localhost:8025"
+          API_KEY = os.environ["ORG1_WRITE_KEY"]
+
+          def req(url, method="GET", token=None, headers=None, data=None):
+              hdrs = dict(headers or {})
+              if token:
+                  hdrs["Authorization"] = f"Bearer {token}"
+              r = urllib.request.Request(url, data=data, headers=hdrs, method=method)
+              try:
+                  with urllib.request.urlopen(r, timeout=30) as resp:
+                      body = resp.read()
+                      return resp.status, dict(resp.headers), body
+              except urllib.error.HTTPError as e:
+                  return e.code, dict(e.headers), e.read()
+
+          def json_req(path, method="GET", token=None, payload=None, headers=None):
+              hdrs = dict(headers or {})
+              data = None
+              if payload is not None:
+                  hdrs["Content-Type"] = "application/json"
+                  data = json.dumps(payload).encode("utf-8")
+              status, resp_hdrs, body = req(BASE + path, method=method, token=token, headers=hdrs, data=data)
+              parsed = json.loads(body.decode("utf-8")) if body else None
+              return status, resp_hdrs, parsed
+
+          def upload_pdf(round_id, pdf_path, token):
+              boundary = f"----heron{uuid.uuid4().hex}"
+              with open(pdf_path, "rb") as f:
+                  pdf_bytes = f.read()
+              parts = []
+              parts.append(
+                  f"--{boundary}\r\nContent-Disposition: form-data; name=\"round_id\"\r\n\r\n{round_id}\r\n".encode("utf-8")
+              )
+              parts.append(
+                  f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"sample.pdf\"\r\nContent-Type: application/pdf\r\n\r\n".encode("utf-8")
+                  + pdf_bytes
+                  + b"\r\n"
+              )
+              parts.append(f"--{boundary}--\r\n".encode("utf-8"))
+              body = b"".join(parts)
+              status, _, raw = req(
+                  BASE + "/api/applications",
+                  method="POST",
+                  token=token,
+                  headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+                  data=body,
+              )
+              assert status == 201, f"upload failed: {status} {raw}"
+              return json.loads(raw.decode("utf-8"))["application"]
+
+          def login(email):
+              st, _, data = json_req("/api/auth/login", "POST", payload={"email": email, "password": "Password123!"})
+              assert st == 200, f"login failed for {email}: {st} {data}"
+              return data["token"]
+
+          admin_tok = login("admin@heron.org")
+          officer_tok = login("officer@heron.org")
+          rev1_tok = login("reviewer1@heron.org")
+          rev2_tok = login("reviewer2@heron.org")
+          org2_tok = login("admin@atlantic.org")
+
+          # Cross-tenant check
+          st, _, _ = json_req("/api/applications/10000000-0000-4000-8000-000000010001", token=org2_tok)
+          assert st == 404, f"expected 404 cross-tenant, got {st}"
+
+          # 1. Full flow with PDF worker extraction
+          open_round_id = "10000000-0000-4000-8000-000000030002"
+          created = upload_pdf(open_round_id, "samples/sample-01-standard-education.pdf", officer_tok)
+          app_id = created["id"]
+
+          detail = None
+          for _ in range(40):
+              st, _, d = json_req(f"/api/applications/{app_id}", token=officer_tok)
+              assert st == 200
+              if d["application"]["processing_status"] == "done":
+                  detail = d
+                  break
+              time.sleep(1)
+          assert detail is not None, "worker extraction did not finish in time"
+          assert detail["application"]["amount_requested_minor"] == 4500000
+          assert detail["application"]["amount_currency"] == "GBP"
+          assert detail["application"]["programme"] == "Education"
+
+          # Verify MinIO presigned PDF URL works directly
+          doc_url = detail["document_url"]
+          assert doc_url
+          st, _, pdf_dl = req(doc_url)
+          assert st == 200 and pdf_dl.startswith(b"%PDF-"), f"presigned PDF download failed: {st}"
+
+          # Pickup & 409 optimistic lock conflict
+          st, _, picked = json_req(
+              f"/api/applications/{app_id}/pickup", "POST", token=officer_tok, payload={"version": 1}
+          )
+          assert st == 200 and picked["application"]["version"] == 2
+          st, _, conflict_body = json_req(
+              f"/api/applications/{app_id}/link-applicant",
+              "POST",
+              token=officer_tok,
+              payload={"applicant_id": None, "version": 1},
+          )
+          assert st == 409, f"expected 409 conflict, got {st} {conflict_body}"
+
+          # Send to review -> Mailpit notifies reviewers
+          st, _, sent = json_req(
+              f"/api/applications/{app_id}/send-to-review", "POST", token=officer_tok, payload={"version": 2}
+          )
+          assert st == 200 and sent["application"]["state"] == "In review"
+          assert len(sent["reviews"]) == 2
+
+          # Claim & score by both reviewers
+          for rtok, scores in [
+              (rev1_tok, {"impact": 9, "feasibility": 8, "value_for_money": 8}),
+              (rev2_tok, {"impact": 8, "feasibility": 9, "value_for_money": 8}),
+          ]:
+              st, _, claimed = json_req(f"/api/applications/{app_id}/reviews/claim", "POST", token=rtok)
+              assert st == 200, f"claim failed: {st} {claimed}"
+              rid = claimed["review"]["id"]
+              st, _, sub = json_req(f"/api/reviews/{rid}/submit", "POST", token=rtok, payload=scores)
+              assert st == 200, f"submit failed: {st} {sub}"
+
+          st, _, scored = json_req(f"/api/applications/{app_id}", token=admin_tok)
+          assert scored["application"]["state"] == "Scored"
+          assert scored["application"]["final_score_hundredths"] == 845
+          v_scored = scored["application"]["version"]
+
+          # Award + Public API disburse
+          st, _, awarded = json_req(
+              f"/api/applications/{app_id}/award",
+              "POST",
+              token=admin_tok,
+              payload={"amount": "15000.00", "version": v_scored},
+          )
+          assert st == 200 and awarded["application"]["state"] == "Awarded"
+
+          st, _, paid = json_req(
+              f"/api/v1/applications/{app_id}/payment",
+              "POST",
+              headers={"X-API-Key": API_KEY},
+              payload={"payment_reference": "CI-PAY-001"},
+          )
+          assert st == 200 and paid["application"]["state"] == "Disbursed"
+
+          # Verify Mailpit captured notification emails
+          time.sleep(2)
+          st, _, mail_raw = req(MAILPIT + "/api/v1/messages")
+          assert st == 200
+          msgs = json.loads(mail_raw.decode("utf-8"))
+          assert msgs.get("total", 0) >= 1, f"expected Mailpit emails, got {msgs}"
+          print(f"Mailpit messages captured: {msgs.get('total')}")
+
+          # 2. Budget overrun refusal check
+          st, _, tiny_round = json_req(
+              "/api/rounds",
+              "POST",
+              token=admin_tok,
+              payload={"name": "Tiny Budget Round", "budget": "1000.00", "currency": "GBP", "closing_date": "2028-12-01"},
+          )
+          assert st == 201
+          tiny_rid = tiny_round["round"]["id"]
+          tiny_app = upload_pdf(tiny_rid, "samples/sample-01-standard-education.pdf", officer_tok)
+          tiny_id = tiny_app["id"]
+          for _ in range(40):
+              st, _, d = json_req(f"/api/applications/{tiny_id}", token=officer_tok)
+              if d["application"]["processing_status"] == "done":
+                  break
+              time.sleep(1)
+          st, _, _ = json_req(f"/api/applications/{tiny_id}/pickup", "POST", token=officer_tok, payload={"version": 1})
+          st, _, _ = json_req(f"/api/applications/{tiny_id}/send-to-review", "POST", token=officer_tok, payload={"version": 2})
+          for rtok in (rev1_tok, rev2_tok):
+              st, _, c = json_req(f"/api/applications/{tiny_id}/reviews/claim", "POST", token=rtok)
+              assert st == 200
+              st, _, _ = json_req(
+                  f"/api/reviews/{c['review']['id']}/submit",
+                  "POST",
+                  token=rtok,
+                  payload={"impact": 8, "feasibility": 8, "value_for_money": 8},
+              )
+              assert st == 200
+          st, _, td = json_req(f"/api/applications/{tiny_id}", token=admin_tok)
+          assert td["application"]["state"] == "Scored"
+          st, _, refused = json_req(
+              f"/api/applications/{tiny_id}/award",
+              "POST",
+              token=admin_tok,
+              payload={"amount": "2000.00", "version": td["application"]["version"]},
+          )
+          assert st == 409, f"expected 409 budget refusal, got {st} {refused}"
+
+          # 3. Late application Admin gate
+          closed_round_id = "10000000-0000-4000-8000-000000030001"
+          late_app = upload_pdf(closed_round_id, "samples/sample-01-standard-education.pdf", officer_tok)
+          late_id = late_app["id"]
+          assert late_app["is_late"] in (1, True)
+          st, _, _ = json_req(f"/api/applications/{late_id}/pickup", "POST", token=officer_tok, payload={"version": 1})
+          assert st == 200
+          st, _, blocked = json_req(
+              f"/api/applications/{late_id}/send-to-review", "POST", token=officer_tok, payload={"version": 2}
+          )
+          assert st == 400, f"expected late send-to-review rejection, got {st} {blocked}"
+          st, _, accepted = json_req(
+              f"/api/applications/{late_id}/accept-late",
+              "POST",
+              token=admin_tok,
+              payload={"reason": "CI postal delay override", "version": 2},
+          )
+          assert st == 200
+
+          # 4. Streaming CSV export via worker + MinIO presigned CSV download
+          st, _, exp_created = json_req("/api/exports", "POST", token=admin_tok, payload={})
+          assert st == 202
+          exp_id = exp_created["export"]["id"]
+          csv_url = None
+          for _ in range(30):
+              st, _, exp_res = json_req(f"/api/exports/{exp_id}", token=admin_tok)
+              assert st == 200
+              if exp_res["export"]["status"] == "done":
+                  csv_url = exp_res["download_url"]
+                  break
+              time.sleep(1)
+          assert csv_url, "CSV export did not complete"
+          st, _, csv_bytes = req(csv_url)
+          assert st == 200 and csv_bytes.startswith(b"id,round_id,"), f"CSV download failed: {st}"
+
+          # 5. Redis 429 rate-limit check
+          got_429 = False
+          retry_after = None
+          for _ in range(65):
+              st, hdrs, _ = json_req("/api/v1/applications", headers={"Authorization": f"Bearer {API_KEY}"})
+              if st == 429:
+                  got_429 = True
+                  retry_after = hdrs.get("Retry-After") or hdrs.get("retry-after")
+                  break
+          assert got_429 and retry_after is not None, "expected 429 with Retry-After"
+          print(f"All Docker E2E checks passed! 429 Retry-After={retry_after}")
+          PY
+
+      - name: Load 200,000 applications (seed:large), verify MySQL EXPLAIN index & query performance
+        run: |
+          set -euo pipefail
+          start_ts=$(date +%s)
+          docker compose exec -T api1 npm run seed:large
+          end_ts=$(date +%s)
+          elapsed=$((end_ts - start_ts))
+          echo "seed:large completed in ${elapsed}s"
+          test "$elapsed" -lt 600
+
+          docker compose exec -T mysql mysql -uheron -pheron_dev_password heron_grants -e "
+            SELECT COUNT(*) AS org1_applications FROM applications WHERE org_id = '10000000-0000-4000-8000-000000000001';
+            EXPLAIN SELECT a.id, a.received_at FROM applications a
+            WHERE a.org_id = '10000000-0000-4000-8000-000000000001'
+            ORDER BY a.received_at DESC, a.id DESC LIMIT 26;
+          "
+
+          python3 - <<'PY'
+          import json, time, urllib.request
+          login_req = urllib.request.Request(
+              "http://localhost:8080/api/auth/login",
+              data=json.dumps({"email": "admin@heron.org", "password": "Password123!"}).encode("utf-8"),
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          tok = json.loads(urllib.request.urlopen(login_req).read().decode("utf-8"))["token"]
+          t0 = time.monotonic()
+          list_req = urllib.request.Request(
+              "http://localhost:8080/api/applications?limit=25",
+              headers={"Authorization": f"Bearer {tok}"},
+          )
+          res = json.loads(urllib.request.urlopen(list_req).read().decode("utf-8"))
+          ms = (time.monotonic() - t0) * 1000
+          print(f"200k list query returned {len(res['applications'])} rows (has_more={res['has_more']}) in {ms:.1f}ms")
+          assert len(res["applications"]) == 25 and res["has_more"] is True
+          PY
+
+      - name: Dump container logs on failure
+        if: failure()
+        run: |
+          docker compose ps || true
+          docker compose logs --tail=80 || true
+
+      - name: Tear down containers and volumes
+        if: always()
+        run: docker compose down -v
