@@ -1,0 +1,14 @@
+openapi: 3.0.3
+info:
+  title: Heron Grants Public API
+  version: 1.0.0
+  description: Public API for Heron Grants (fully documented in Phase 6).
+servers:
+  - url: /api/v1
+paths:
+  /applications:
+    get:
+      summary: List applications
+      responses:
+        "200":
+          description: Application list
