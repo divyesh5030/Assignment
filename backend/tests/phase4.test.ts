@@ -159,6 +159,14 @@ class InMemoryPhase4Db implements DbExecutor {
       return [found as unknown as T, undefined];
     }
 
+    if (norm.startsWith('SELECT al.*, u.name AS actor_name')) {
+      const [orgId, entityId] = params.map(String);
+      const found = this.auditLogs.filter(
+        (l) => l.org_id === orgId && l.entity_type === 'application' && l.entity_id === entityId
+      );
+      return [found as unknown as T, undefined];
+    }
+
     if (norm.startsWith('SELECT COALESCE(MAX(place_number), 0) AS max_place FROM reviews')) {
       const [orgId, appId] = params.map(String);
       const maxPlace = [...this.reviews.values()]
@@ -521,7 +529,20 @@ describe('Phase 4: Workflow, Rules Engine, Scoring, Closing/DST, Budget, Conflic
       async enqueueCsvExport() {},
     };
 
-    const app = createApp({ db, enqueuer });
+    const app = createApp({
+      db,
+      enqueuer,
+      storage: {
+        async putObjectBuffer() {},
+        async uploadObjectStream() {},
+        async getObjectBuffer() {
+          return Buffer.from('');
+        },
+        async getPresignedDownloadUrl(key) {
+          return `http://localhost:9000/heron-grants/${key}`;
+        },
+      },
+    });
 
     const login = async (email: string) => {
       const r = await invokeApp(app, {

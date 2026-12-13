@@ -14,6 +14,13 @@ import {
   ValidationError,
 } from '../middleware/errors.js';
 import { requireTenant } from '../middleware/tenant.js';
+import {
+  buildApplicationListQuery,
+  encodeCursor,
+  extractCursorValueFromRow,
+  type ApplicationSortBy,
+  type SortDirection,
+} from '../services/applicationList.js';
 import { recordAudit } from '../services/audit.js';
 import {
   awardApplicationWithBudgetCheck,
@@ -22,6 +29,7 @@ import {
 } from '../services/budget.js';
 import { isApplicationLate } from '../services/closing.js';
 import type { JobEnqueuer } from '../services/notifications.js';
+import type { PresenceStore } from '../services/presence.js';
 import type { RealtimePublisher } from '../services/realtime.js';
 import {
   claimReviewPlace,
@@ -101,16 +109,95 @@ const correctValuesSchema = z.object({
     .min(1),
 });
 
+const listQuerySchema = z.object({
+  round_id: z.string().min(1).optional(),
+  state: z
+    .enum(['Submitted', 'Eligibility', 'In review', 'Scored', 'Awarded', 'Declined', 'Disbursed'])
+    .optional(),
+  programme: z
+    .enum(['Education', 'Health', 'Environment', 'Arts and culture', 'Community', 'Other'])
+    .optional(),
+  reviewer_id: z.string().min(1).optional(),
+  is_late: z.enum(['true', 'false']).optional(),
+  date_from: z.string().optional(),
+  date_to: z.string().optional(),
+  search: z.string().max(128).optional(),
+  sort_by: z.enum(['received_at', 'final_score', 'amount_requested', 'updated_at']).optional(),
+  sort_dir: z.enum(['asc', 'desc']).optional(),
+  cursor: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});
+
 export function createApplicationsRouter(
   dbExecutor: DbExecutor,
   storage: StorageService,
   enqueuer: JobEnqueuer,
-  realtime: RealtimePublisher
+  realtime: RealtimePublisher,
+  presence: PresenceStore
 ): Router {
   const router = Router();
   const requireAuth = createAuthMiddleware(dbExecutor);
 
   router.use(requireAuth, requireTenant);
+
+  router.get(
+    '/',
+    asyncHandler(async (req, res) => {
+      const parsed = listQuerySchema.parse(req.query);
+      const tenantDb = req.tenantDb!;
+
+      const parseDateFilter = (raw?: string, endOfDay = false): Date | undefined => {
+        if (!raw) return undefined;
+        const iso = /^\d{4}-\d{2}-\d{2}$/.test(raw)
+          ? `${raw}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}Z`
+          : raw;
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) {
+          throw new ValidationError(`Invalid date filter: ${raw}`);
+        }
+        return d;
+      };
+
+      const built = buildApplicationListQuery({
+        orgId: tenantDb.orgId,
+        roundId: parsed.round_id,
+        state: parsed.state,
+        programme: parsed.programme,
+        reviewerId: parsed.reviewer_id,
+        isLate: parsed.is_late === undefined ? undefined : parsed.is_late === 'true',
+        dateFrom: parseDateFilter(parsed.date_from, false),
+        dateTo: parseDateFilter(parsed.date_to, true),
+        search: parsed.search,
+        excludeConflictedForUserId:
+          req.authUser!.role === 'Reviewer' ? req.authUser!.id : undefined,
+        sortBy: parsed.sort_by as ApplicationSortBy | undefined,
+        sortDir: parsed.sort_dir as SortDirection | undefined,
+        cursor: parsed.cursor,
+        limit: parsed.limit,
+      });
+
+      const rows = await tenantDb.query<RowDataPacket[]>(built.sql, built.params);
+      const hasMore = rows.length > built.limit;
+      const items = hasMore ? rows.slice(0, built.limit) : rows;
+
+      const lastItem = items[items.length - 1];
+      const nextCursor =
+        hasMore && lastItem
+          ? encodeCursor({
+              sortBy: built.sortBy,
+              sortDir: built.sortDir,
+              v: extractCursorValueFromRow(lastItem, built.sortBy),
+              id: String(lastItem.id),
+            })
+          : null;
+
+      res.status(200).json({
+        applications: items,
+        next_cursor: nextCursor,
+        has_more: hasMore,
+      });
+    })
+  );
 
   router.post(
     '/',
@@ -221,7 +308,7 @@ export function createApplicationsRouter(
         throw new ForbiddenError('Access denied due to declared conflict of interest');
       }
 
-      const [values, reviews, round, applicant] = await Promise.all([
+      const [values, reviews, round, applicant, history, documentUrl] = await Promise.all([
         tenantDb.findMany<RowDataPacket>('application_values', { application_id: id }),
         tenantDb.findMany<RowDataPacket>('reviews', { application_id: id }, { orderBy: 'place_number ASC' }),
         tenantDb.findOne<RowDataPacket>('funding_rounds', { id: String(appRow.round_id) }),
@@ -232,6 +319,21 @@ export function createApplicationsRouter(
               ['id', 'org_id', 'name', 'type', 'charity_number', 'created_at']
             )
           : Promise.resolve(null),
+        tenantDb.query<RowDataPacket[]>(
+          `SELECT al.*, u.name AS actor_name, u.email AS actor_email
+           FROM audit_logs al
+           LEFT JOIN users u ON u.id = al.actor_user_id AND u.org_id = al.org_id
+           WHERE al.org_id = ? AND al.entity_type = 'application' AND al.entity_id = ?
+           ORDER BY al.created_at DESC`,
+          [tenantDb.orgId, id]
+        ),
+        appRow.pdf_s3_key
+          ? storage.getPresignedDownloadUrl(
+              String(appRow.pdf_s3_key),
+              900,
+              String(appRow.pdf_filename || 'application.pdf')
+            )
+          : Promise.resolve(null),
       ]);
 
       res.status(200).json({
@@ -240,7 +342,88 @@ export function createApplicationsRouter(
         reviews: filterReviewsForViewer(reviews, req.authUser!),
         round,
         applicant,
+        history,
+        document_url: documentUrl,
       });
+    })
+  );
+
+  router.get(
+    '/:id/document-url',
+    asyncHandler(async (req, res) => {
+      const id = String(req.params.id);
+      const tenantDb = req.tenantDb!;
+      const appRow = await tenantDb.findOne<RowDataPacket>('applications', { id });
+      if (!appRow) {
+        throw new NotFoundError('Application not found');
+      }
+      if (
+        req.authUser!.role === 'Reviewer' &&
+        (await hasApplicantConflict(tenantDb, req.authUser!.id, appRow.applicant_id as string | null))
+      ) {
+        throw new ForbiddenError('Access denied due to declared conflict of interest');
+      }
+      const expiresInSeconds = 900;
+      const url = await storage.getPresignedDownloadUrl(
+        String(appRow.pdf_s3_key),
+        expiresInSeconds,
+        String(appRow.pdf_filename)
+      );
+      res.status(200).json({
+        url,
+        filename: appRow.pdf_filename,
+        expires_in_seconds: expiresInSeconds,
+      });
+    })
+  );
+
+  router.get(
+    '/:id/presence',
+    asyncHandler(async (req, res) => {
+      const id = String(req.params.id);
+      const tenantDb = req.tenantDb!;
+      const appRow = await tenantDb.findOne<RowDataPacket>('applications', { id }, ['id', 'applicant_id']);
+      if (!appRow) throw new NotFoundError('Application not found');
+      if (
+        req.authUser!.role === 'Reviewer' &&
+        (await hasApplicantConflict(tenantDb, req.authUser!.id, appRow.applicant_id as string | null))
+      ) {
+        throw new ForbiddenError('Access denied due to declared conflict of interest');
+      }
+      const viewers = await presence.list(tenantDb.orgId, id);
+      res.status(200).json({ viewers });
+    })
+  );
+
+  router.post(
+    '/:id/presence',
+    asyncHandler(async (req, res) => {
+      const id = String(req.params.id);
+      const tenantDb = req.tenantDb!;
+      const appRow = await tenantDb.findOne<RowDataPacket>('applications', { id }, ['id', 'applicant_id']);
+      if (!appRow) throw new NotFoundError('Application not found');
+      if (
+        req.authUser!.role === 'Reviewer' &&
+        (await hasApplicantConflict(tenantDb, req.authUser!.id, appRow.applicant_id as string | null))
+      ) {
+        throw new ForbiddenError('Access denied due to declared conflict of interest');
+      }
+      const viewers = await presence.heartbeat(tenantDb.orgId, id, {
+        userId: req.authUser!.id,
+        name: req.authUser!.name,
+        role: req.authUser!.role,
+        lastSeenAt: new Date().toISOString(),
+      });
+      res.status(200).json({ viewers });
+    })
+  );
+
+  router.delete(
+    '/:id/presence',
+    asyncHandler(async (req, res) => {
+      const id = String(req.params.id);
+      const viewers = await presence.leave(req.tenantDb!.orgId, id, req.authUser!.id);
+      res.status(200).json({ viewers });
     })
   );
 
