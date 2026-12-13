@@ -2,6 +2,7 @@ import { Worker } from 'bullmq';
 import { getConfig } from './config.js';
 import { closePool, getPool } from './db.js';
 import { processDeliverWebhookJob, type WebhookJobData } from './jobs/deliverWebhook.js';
+import { processExportCsvJob } from './jobs/exportCsv.js';
 import { processExtractApplicationJob } from './jobs/extractApplication.js';
 import { QUEUE_NAMES } from './jobs/queue.js';
 import { processSendEmailJob } from './jobs/sendEmail.js';
@@ -48,17 +49,37 @@ async function main(): Promise<void> {
     { connection: createRedisConnection(true), concurrency: 4 }
   );
 
+  const exportWorker = new Worker<{
+    orgId: string;
+    exportId: string;
+    filters: Record<string, unknown>;
+  }>(
+    QUEUE_NAMES.exportCsv,
+    async (job) => {
+      await processExportCsvJob({
+        db,
+        storage: defaultStorageService,
+        realtime,
+        orgId: job.data.orgId,
+        exportId: job.data.exportId,
+        filters: job.data.filters,
+      });
+    },
+    { connection: createRedisConnection(true), concurrency: 2 }
+  );
+
   for (const [name, w] of [
     ['extract', extractWorker],
     ['email', emailWorker],
     ['webhook', webhookWorker],
+    ['export', exportWorker],
   ] as const) {
     w.on('failed', (job, err) => {
       console.error(`[worker:${name}] Job ${job?.id} failed:`, err);
     });
   }
 
-  console.log(`[${cfg.INSTANCE_ID}] Worker started (extract + email + webhook queues active)`);
+  console.log(`[${cfg.INSTANCE_ID}] Worker started (extract + email + webhook + export queues active)`);
 
   const heartbeat = setInterval(async () => {
     try {
@@ -75,6 +96,7 @@ async function main(): Promise<void> {
       extractWorker.close(),
       emailWorker.close(),
       webhookWorker.close(),
+      exportWorker.close(),
       closePool(),
       closeRedis(),
     ]);
