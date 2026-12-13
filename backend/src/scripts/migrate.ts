@@ -127,7 +127,11 @@ export async function runMigrationsWithConnection(
 
       const statements = splitSqlStatements(rawSql);
       for (const stmt of statements) {
-        await conn.execute(stmt);
+        if (typeof (conn as unknown as { query?: (s: string) => Promise<unknown> }).query === 'function') {
+          await (conn as unknown as { query: (s: string) => Promise<unknown> }).query(stmt);
+        } else {
+          await conn.execute(stmt);
+        }
       }
       await conn.execute(
         'INSERT INTO schema_migrations (filename, checksum) VALUES (?, ?)',

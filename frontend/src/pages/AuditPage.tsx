@@ -147,10 +147,18 @@ export function AuditPage() {
                     </td>
                     <td className="mono">{l.action}</td>
                     <td className="mono" style={{ maxWidth: 220, wordBreak: 'break-word' }}>
-                      {l.before_json ? JSON.stringify(l.before_json) : '—'}
+                      {l.before_json
+                        ? typeof l.before_json === 'string'
+                          ? l.before_json
+                          : JSON.stringify(l.before_json)
+                        : '—'}
                     </td>
                     <td className="mono" style={{ maxWidth: 220, wordBreak: 'break-word' }}>
-                      {l.after_json ? JSON.stringify(l.after_json) : '—'}
+                      {l.after_json
+                        ? typeof l.after_json === 'string'
+                          ? l.after_json
+                          : JSON.stringify(l.after_json)
+                        : '—'}
                     </td>
                   </tr>
                 ))}

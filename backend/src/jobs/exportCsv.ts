@@ -113,10 +113,20 @@ export async function processExportCsvJob(deps: {
         typeof deps.filters.is_late === 'boolean' ? deps.filters.is_late : undefined,
       dateFrom:
         typeof deps.filters.date_from === 'string'
-          ? new Date(deps.filters.date_from)
+          ? new Date(
+              /^\d{4}-\d{2}-\d{2}$/.test(deps.filters.date_from)
+                ? `${deps.filters.date_from}T00:00:00.000Z`
+                : deps.filters.date_from
+            )
           : undefined,
       dateTo:
-        typeof deps.filters.date_to === 'string' ? new Date(deps.filters.date_to) : undefined,
+        typeof deps.filters.date_to === 'string'
+          ? new Date(
+              /^\d{4}-\d{2}-\d{2}$/.test(deps.filters.date_to)
+                ? `${deps.filters.date_to}T23:59:59.999Z`
+                : deps.filters.date_to
+            )
+          : undefined,
       search: typeof deps.filters.search === 'string' ? deps.filters.search : undefined,
       excludeConflictedForUserId:
         typeof deps.filters.exclude_conflicted_user_id === 'string'

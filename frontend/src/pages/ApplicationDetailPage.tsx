@@ -993,7 +993,11 @@ export function ApplicationDetailPage() {
                           {h.actor_name ?? (h.api_key_id ? `API Key ${h.api_key_id.slice(0, 8)}` : 'System')}
                         </td>
                         <td className="mono" style={{ maxWidth: 260, wordBreak: 'break-word' }}>
-                          {h.after_json ? JSON.stringify(h.after_json) : '—'}
+                          {h.after_json
+                            ? typeof h.after_json === 'string'
+                              ? h.after_json
+                              : JSON.stringify(h.after_json)
+                            : '—'}
                         </td>
                       </tr>
                     ))}
