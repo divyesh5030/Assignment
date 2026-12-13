@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Download, FileText, RefreshCw, RotateCcw, Upload } from 'lucide-react';
+import {
+  AlertTriangle,
+  Banknote,
+  Download,
+  FileText,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Star,
+  Upload,
+} from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import type {
   ApplicationSummary,
@@ -266,22 +276,36 @@ export function ApplicationsListPage() {
       {/* Summary KPI strip */}
       <div className="kpi-grid">
         <div className="kpi-card">
-          <div className="kpi-label">Showing on Page</div>
+          <div className="kpi-head">
+            <span className="kpi-label">Showing on Page</span>
+            <span className="kpi-icon"><FileText size={15} /></span>
+          </div>
           <div className="kpi-value">{applications.length}</div>
           <div className="kpi-hint">Page {cursorStack.length + 1}{hasMore ? ' (more available)' : ''}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Scored</div>
+          <div className="kpi-head">
+            <span className="kpi-label">Scored</span>
+            <span className="kpi-icon"><Star size={15} /></span>
+          </div>
           <div className="kpi-value">{scoredOnPage}</div>
           <div className="kpi-hint">With final average score</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Late Submissions</div>
+          <div className="kpi-head">
+            <span className="kpi-label">Late Submissions</span>
+            <span className="kpi-icon" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
+              <AlertTriangle size={15} />
+            </span>
+          </div>
           <div className="kpi-value">{lateOnPage}</div>
           <div className="kpi-hint">Received at or after closing</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Requested (Page Total)</div>
+          <div className="kpi-head">
+            <span className="kpi-label">Requested (Page Total)</span>
+            <span className="kpi-icon"><Banknote size={15} /></span>
+          </div>
           <div className="kpi-value">{formatMoneyMinor(totalReqMinor, applications[0]?.amount_currency ?? 'GBP')}</div>
           <div className="kpi-hint">Across visible rows</div>
         </div>
@@ -440,15 +464,20 @@ export function ApplicationsListPage() {
 
           <label className="field">
             Search
-            <input
-              type="text"
-              placeholder="Applicant, ID, ref..."
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                resetPaging();
-              }}
-            />
+            <div className="input-with-icon">
+              <span className="input-icon">
+                <Search size={14} />
+              </span>
+              <input
+                type="text"
+                placeholder="Applicant, ID, ref..."
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  resetPaging();
+                }}
+              />
+            </div>
           </label>
 
           <label className="field">

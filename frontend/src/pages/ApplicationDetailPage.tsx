@@ -1,6 +1,25 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { AlertTriangle, ExternalLink, Eye, RefreshCw, Sparkles } from 'lucide-react';
+import {
+  AlertTriangle,
+  Award,
+  Banknote,
+  Building2,
+  Check,
+  ClipboardCheck,
+  ExternalLink,
+  Eye,
+  FileText,
+  History,
+  Link2,
+  RefreshCw,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  UserCheck,
+  XCircle,
+  Zap,
+} from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import type {
   Applicant,
@@ -304,7 +323,7 @@ export function ApplicationDetailPage() {
         <div>
           {isOfficerOrAdmin && (
             <div className="card">
-              <h2>Workflow Actions</h2>
+              <h2 className="section-title"><Zap size={17} /> Workflow Actions</h2>
 
               {app.state === 'Submitted' && (
                 <div className="row" style={{ marginBottom: '0.75rem' }}>
@@ -322,7 +341,7 @@ export function ApplicationDetailPage() {
                       )
                     }
                   >
-                    Pick up for Eligibility
+                    <UserCheck size={15} /> Pick up for Eligibility
                   </button>
                 </div>
               )}
@@ -356,7 +375,7 @@ export function ApplicationDetailPage() {
                       )
                     }
                   >
-                    Assign Officer
+                    <UserCheck size={14} /> Assign Officer
                   </button>
                 </div>
               )}
@@ -390,7 +409,7 @@ export function ApplicationDetailPage() {
                           )
                         }
                       >
-                        Accept Late
+                        <ShieldCheck size={14} /> Accept Late
                       </button>
                     </div>
                   </div>
@@ -414,7 +433,7 @@ export function ApplicationDetailPage() {
                         )
                       }
                     >
-                      Send to Review
+                      <Send size={14} /> Send to Review
                     </button>
                   </div>
                   <div className="row">
@@ -440,7 +459,7 @@ export function ApplicationDetailPage() {
                         )
                       }
                     >
-                      Decline Ineligible
+                      <XCircle size={14} /> Decline Ineligible
                     </button>
                   </div>
                 </div>
@@ -471,7 +490,7 @@ export function ApplicationDetailPage() {
                         )
                       }
                     >
-                      Award Grant
+                      <Award size={14} /> Award Grant
                     </button>
                   </div>
 
@@ -498,7 +517,7 @@ export function ApplicationDetailPage() {
                         )
                       }
                     >
-                      Decline
+                      <XCircle size={14} /> Decline
                     </button>
                   </div>
                 </div>
@@ -528,7 +547,7 @@ export function ApplicationDetailPage() {
                       )
                     }
                   >
-                    Mark Disbursed
+                    <Banknote size={15} /> Mark Disbursed
                   </button>
                 </div>
               )}
@@ -544,7 +563,7 @@ export function ApplicationDetailPage() {
           )}
 
           <div className="card">
-            <h2>Summary &amp; Applicant</h2>
+            <h2 className="section-title"><Building2 size={17} /> Summary &amp; Applicant</h2>
             <div className="grid-2" style={{ gap: '0.5rem', marginBottom: '0.85rem' }}>
               <div>
                 <div className="muted" style={{ fontSize: '0.75rem' }}>Round</div>
@@ -611,7 +630,7 @@ export function ApplicationDetailPage() {
                     )
                   }
                 >
-                  Link Applicant
+                  <Link2 size={14} /> Link Applicant
                 </button>
               </div>
             )}
@@ -787,7 +806,7 @@ export function ApplicationDetailPage() {
                     )
                   }
                 >
-                  Save Corrections
+                  <Check size={14} /> Save Corrections
                 </button>
               </div>
             )}
@@ -798,7 +817,7 @@ export function ApplicationDetailPage() {
         <div>
           <div className="card">
             <div className="row" style={{ justifyContent: 'space-between', marginBottom: '0.65rem' }}>
-              <h2 style={{ margin: 0 }}>Document Preview</h2>
+              <h2 className="section-title" style={{ margin: 0 }}><FileText size={17} /> Document Preview</h2>
               {documentUrl && (
                 <a href={documentUrl} target="_blank" rel="noreferrer" className="btn small">
                   <ExternalLink size={14} /> Open Presigned PDF
@@ -818,7 +837,7 @@ export function ApplicationDetailPage() {
 
           <div className="card">
             <div className="row" style={{ justifyContent: 'space-between', marginBottom: '0.65rem' }}>
-              <h2 style={{ margin: 0 }}>Peer Reviews</h2>
+              <h2 className="section-title" style={{ margin: 0 }}><ClipboardCheck size={17} /> Peer Reviews</h2>
               {canAttemptClaim && (
                 <button
                   type="button"
@@ -1030,7 +1049,7 @@ export function ApplicationDetailPage() {
           </div>
 
           <div className="card">
-            <h2>Audit History</h2>
+            <h2 className="section-title"><History size={17} /> Audit History</h2>
             {history.length === 0 ? (
               <div className="muted">No audit history yet.</div>
             ) : (

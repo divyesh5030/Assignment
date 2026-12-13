@@ -1,45 +1,68 @@
-import { Check } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowUpRight,
+  Award,
+  Banknote,
+  Check,
+  CheckCircle2,
+  Clock,
+  Eye,
+  FileSearch,
+  Flame,
+  Loader2,
+  Minus,
+  Star,
+  XCircle,
+} from 'lucide-react';
 import type { ApplicationState } from '../api/types';
 
 export function StateBadge({ state }: { state: ApplicationState | string }) {
-  const cls =
-    state === 'Awarded' || state === 'Disbursed'
-      ? 'badge-success'
-      : state === 'Declined'
-      ? 'badge-danger'
-      : state === 'In review' || state === 'Scored'
-      ? 'badge-info'
-      : state === 'Eligibility'
-      ? 'badge-warning'
-      : 'badge-neutral';
-
-  return <span className={`badge ${cls}`}>{state}</span>;
+  const map: Record<string, { cls: string; icon: React.ReactNode }> = {
+    Submitted: { cls: 'badge-neutral', icon: <Clock size={12} /> },
+    Eligibility: { cls: 'badge-warning', icon: <FileSearch size={12} /> },
+    'In review': { cls: 'badge-info', icon: <Eye size={12} /> },
+    Scored: { cls: 'badge-info', icon: <Star size={12} /> },
+    Awarded: { cls: 'badge-success', icon: <Award size={12} /> },
+    Disbursed: { cls: 'badge-success', icon: <Banknote size={12} /> },
+    Declined: { cls: 'badge-danger', icon: <XCircle size={12} /> },
+  };
+  const cfg = map[state] ?? { cls: 'badge-neutral', icon: null };
+  return (
+    <span className={`badge ${cfg.cls}`}>
+      {cfg.icon} {state}
+    </span>
+  );
 }
 
 export function ProcessingBadge({ status }: { status: string }) {
-  const cls =
-    status === 'done'
-      ? 'badge-success'
-      : status === 'failed'
-      ? 'badge-danger'
-      : status === 'processing'
-      ? 'badge-info'
-      : 'badge-neutral';
-
-  return <span className={`badge ${cls}`}>{status}</span>;
+  const map: Record<string, { cls: string; icon: React.ReactNode }> = {
+    done: { cls: 'badge-success', icon: <CheckCircle2 size={12} /> },
+    failed: { cls: 'badge-danger', icon: <AlertCircle size={12} /> },
+    processing: { cls: 'badge-info', icon: <Loader2 size={12} /> },
+    queued: { cls: 'badge-neutral', icon: <Clock size={12} /> },
+  };
+  const cfg = map[status] ?? { cls: 'badge-neutral', icon: null };
+  return (
+    <span className={`badge ${cfg.cls}`}>
+      {cfg.icon} {status}
+    </span>
+  );
 }
 
 export function PriorityBadge({ priority }: { priority: string | null | undefined }) {
   if (!priority) return null;
-  const cls =
-    priority === 'Urgent'
-      ? 'badge-danger'
-      : priority === 'High'
-      ? 'badge-warning'
-      : priority === 'Normal'
-      ? 'badge-info'
-      : 'badge-neutral';
-  return <span className={`badge ${cls}`}>{priority}</span>;
+  const map: Record<string, { cls: string; icon: React.ReactNode }> = {
+    Urgent: { cls: 'badge-danger', icon: <Flame size={12} /> },
+    High: { cls: 'badge-warning', icon: <ArrowUpRight size={12} /> },
+    Normal: { cls: 'badge-info', icon: <Minus size={12} /> },
+    Low: { cls: 'badge-neutral', icon: <Minus size={12} /> },
+  };
+  const cfg = map[priority] ?? { cls: 'badge-neutral', icon: null };
+  return (
+    <span className={`badge ${cfg.cls}`}>
+      {cfg.icon} {priority}
+    </span>
+  );
 }
 
 const HAPPY_PATH: ApplicationState[] = [
@@ -56,7 +79,9 @@ export function WorkflowStepper({ state }: { state: ApplicationState }) {
     return (
       <div className="stepper" aria-label="Workflow status">
         <div className="step-item declined">
-          <span className="step-dot">✕</span>
+          <span className="step-dot">
+            <XCircle size={12} />
+          </span>
           <span>Declined (Final)</span>
         </div>
       </div>

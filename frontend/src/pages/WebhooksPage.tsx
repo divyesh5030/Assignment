@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Copy } from 'lucide-react';
+import { Activity, CheckCircle2, Copy, Plus, Trash2, Webhook, XCircle } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import type { WebhookDeliveryRow, WebhookRow } from '../api/types';
 import { formatDateTime } from '../components/StatusBadge';
@@ -133,7 +133,7 @@ export function WebhooksPage() {
       )}
 
       <div className="card">
-        <h2>Register Webhook</h2>
+        <h2 className="section-title"><Plus size={16} /> Register Webhook</h2>
         <form onSubmit={(e) => void handleCreate(e)} style={{ display: 'grid', gap: '0.75rem' }}>
           <label className="field">
             Endpoint URL
@@ -163,7 +163,7 @@ export function WebhooksPage() {
           </div>
           <div>
             <button type="submit" className="primary" disabled={events.length === 0}>
-              Register Webhook
+              <Webhook size={14} /> Register Webhook
             </button>
           </div>
         </form>
@@ -198,6 +198,7 @@ export function WebhooksPage() {
                         className={`small ${w.enabled ? 'primary' : ''}`}
                         onClick={() => void handleToggle(w)}
                       >
+                        {w.enabled ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
                         {w.enabled ? 'Enabled' : 'Disabled'}
                       </button>
                     </td>
@@ -208,14 +209,14 @@ export function WebhooksPage() {
                           className="small"
                           onClick={() => void loadDeliveries(w.id)}
                         >
-                          Deliveries
+                          <Activity size={12} /> Deliveries
                         </button>
                         <button
                           type="button"
                           className="small danger"
                           onClick={() => void handleDelete(w.id)}
                         >
-                          Delete
+                          <Trash2 size={12} /> Delete
                         </button>
                       </div>
                     </td>

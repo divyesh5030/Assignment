@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import {
+  CheckCircle2,
+  ClipboardCheck,
+  ClipboardList,
+  Clock,
+  ShieldAlert,
+  Star,
+} from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import type { Applicant, ConflictItem, ReviewPlace } from '../api/types';
 import {
@@ -117,22 +125,36 @@ export function MyReviewsPage() {
 
       <div className="kpi-grid">
         <div className="kpi-card">
-          <div className="kpi-label">Claimed Pending</div>
+          <div className="kpi-head">
+            <span className="kpi-label">Claimed Pending</span>
+            <span className="kpi-icon"><Clock size={15} /></span>
+          </div>
           <div className="kpi-value">{pendingAssigned.length}</div>
           <div className="kpi-hint">Awaiting your score</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Open Places</div>
+          <div className="kpi-head">
+            <span className="kpi-label">Open Places</span>
+            <span className="kpi-icon"><ClipboardList size={15} /></span>
+          </div>
           <div className="kpi-value">{claimable.length}</div>
           <div className="kpi-hint">Eligible to claim</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Submitted</div>
+          <div className="kpi-head">
+            <span className="kpi-label">Submitted</span>
+            <span className="kpi-icon"><CheckCircle2 size={15} /></span>
+          </div>
           <div className="kpi-value">{submittedAssigned.length}</div>
           <div className="kpi-hint">Completed reviews</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Declared Conflicts</div>
+          <div className="kpi-head">
+            <span className="kpi-label">Declared Conflicts</span>
+            <span className="kpi-icon" style={{ background: 'var(--warning-soft)', color: 'var(--warning)' }}>
+              <ShieldAlert size={15} />
+            </span>
+          </div>
           <div className="kpi-value">{conflicts.length}</div>
           <div className="kpi-hint">Hidden from your queue</div>
         </div>
@@ -145,7 +167,7 @@ export function MyReviewsPage() {
       ) : (
         <>
           <div className="card">
-            <h2>Pending Reviews ({pendingAssigned.length})</h2>
+            <h2 className="section-title"><ClipboardCheck size={17} /> Pending Reviews ({pendingAssigned.length})</h2>
             {pendingAssigned.length === 0 ? (
               <div className="muted">No claimed pending reviews. Claim an open place below.</div>
             ) : (
@@ -235,7 +257,7 @@ export function MyReviewsPage() {
           </div>
 
           <div className="card">
-            <h2>Submitted Reviews ({submittedAssigned.length})</h2>
+            <h2 className="section-title"><Star size={17} /> Submitted Reviews ({submittedAssigned.length})</h2>
             {submittedAssigned.length === 0 ? (
               <div className="muted">No submitted reviews yet.</div>
             ) : (
@@ -271,7 +293,7 @@ export function MyReviewsPage() {
           </div>
 
           <div className="card">
-            <h2>My Declared Conflicts of Interest</h2>
+            <h2 className="section-title"><ShieldAlert size={17} /> My Declared Conflicts of Interest</h2>
             <p className="muted" style={{ marginTop: 0 }}>
               Applications from these applicants are hidden from you. Declaring a conflict voids
               any active/scored review you submitted for that applicant.

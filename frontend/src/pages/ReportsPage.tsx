@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ClipboardList, Inbox, Timer, Trophy, Users, Wallet } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import type { FundingRound } from '../api/types';
 import { formatMoneyMinor, StateBadge } from '../components/StatusBadge';
@@ -108,7 +109,10 @@ export function ReportsPage() {
         <>
           <div className="kpi-grid">
             <div className="kpi-card">
-              <div className="kpi-label">Avg Days to Decision</div>
+              <div className="kpi-head">
+                <span className="kpi-label">Avg Days to Decision</span>
+                <span className="kpi-icon"><Timer size={15} /></span>
+              </div>
               <div className="kpi-value">
                 {decisionTimes?.average_days_to_decision !== null &&
                 decisionTimes?.average_days_to_decision !== undefined
@@ -118,24 +122,33 @@ export function ReportsPage() {
               <div className="kpi-hint">{decisionTimes?.decided_count ?? 0} decided application(s)</div>
             </div>
             <div className="kpi-card">
-              <div className="kpi-label">Scored Applications</div>
+              <div className="kpi-head">
+                <span className="kpi-label">Scored Applications</span>
+                <span className="kpi-icon"><Trophy size={15} /></span>
+              </div>
               <div className="kpi-value">{ranking.length}</div>
               <div className="kpi-hint">Included in ranking</div>
             </div>
             <div className="kpi-card">
-              <div className="kpi-label">Pending Claimed Reviews</div>
+              <div className="kpi-head">
+                <span className="kpi-label">Pending Claimed Reviews</span>
+                <span className="kpi-icon"><ClipboardList size={15} /></span>
+              </div>
               <div className="kpi-value">{totalPendingClaimed}</div>
               <div className="kpi-hint">In progress with reviewers</div>
             </div>
             <div className="kpi-card">
-              <div className="kpi-label">Open Unclaimed Places</div>
+              <div className="kpi-head">
+                <span className="kpi-label">Open Unclaimed Places</span>
+                <span className="kpi-icon"><Inbox size={15} /></span>
+              </div>
               <div className="kpi-value">{pendingReviews?.open_unclaimed_places ?? 0}</div>
               <div className="kpi-hint">Awaiting claim</div>
             </div>
           </div>
 
           <div className="card">
-            <h2>Budget Use per Round &amp; Programme</h2>
+            <h2 className="section-title"><Wallet size={17} /> Budget Use per Round &amp; Programme</h2>
             {budgetUse.length === 0 ? (
               <div className="empty-state">No funding rounds found.</div>
             ) : (
@@ -206,7 +219,7 @@ export function ReportsPage() {
 
           <div className="grid-2">
             <div className="card">
-              <h2>Round Ranking (Shared Ties)</h2>
+              <h2 className="section-title"><Trophy size={17} /> Round Ranking (Shared Ties)</h2>
               {ranking.length === 0 ? (
                 <div className="empty-state">No scored applications in this filter range.</div>
               ) : (
@@ -250,7 +263,7 @@ export function ReportsPage() {
             </div>
 
             <div className="card">
-              <h2>Pending Reviews per Reviewer</h2>
+              <h2 className="section-title"><Users size={17} /> Pending Reviews per Reviewer</h2>
               <div className="table-wrap">
                 <table>
                   <thead>

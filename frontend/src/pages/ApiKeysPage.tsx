@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Copy, ExternalLink } from 'lucide-react';
+import { Ban, Copy, ExternalLink, KeyRound, Plus } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import type { ApiKeyRow } from '../api/types';
 import { formatDateTime } from '../components/StatusBadge';
@@ -100,7 +100,7 @@ export function ApiKeysPage() {
       )}
 
       <div className="card">
-        <h2>Create API Key</h2>
+        <h2 className="section-title"><Plus size={16} /> Create API Key</h2>
         <form onSubmit={(e) => void handleCreate(e)} className="form-grid">
           <label className="field">
             Key Name
@@ -119,7 +119,7 @@ export function ApiKeysPage() {
             </select>
           </label>
           <button type="submit" className="primary">
-            Generate Key
+            <KeyRound size={14} /> Generate Key
           </button>
         </form>
       </div>
@@ -165,7 +165,7 @@ export function ApiKeysPage() {
                           className="small danger"
                           onClick={() => void handleRevoke(k.id)}
                         >
-                          Revoke
+                          <Ban size={12} /> Revoke
                         </button>
                       )}
                     </td>

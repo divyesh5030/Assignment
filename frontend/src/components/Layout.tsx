@@ -4,6 +4,7 @@ import {
   Building2,
   CalendarClock,
   ClipboardCheck,
+  Feather,
   FileSpreadsheet,
   FileText,
   KeyRound,
@@ -48,7 +49,9 @@ export function Layout() {
     <div className="app-shell">
       <aside className={`sidebar ${mobileNavOpen ? 'open' : ''}`}>
         <div className="brand">
-          <div className="brand-mark">H</div>
+          <div className="brand-mark">
+            <Feather size={18} />
+          </div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="brand-title">Heron Grants</div>
             <small>{organisation?.name ?? 'Organisation'}</small>

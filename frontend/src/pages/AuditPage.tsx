@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Filter, KeyRound, ScrollText, User } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import type { AuditLogRow } from '../api/types';
 import { formatDateTime } from '../components/StatusBadge';
@@ -54,6 +55,7 @@ export function AuditPage() {
       </div>
 
       <div className="card">
+        <h2 className="section-title"><Filter size={16} /> Filters</h2>
         <div className="form-grid">
           <label className="field">
             Entity Type
@@ -104,6 +106,7 @@ export function AuditPage() {
       {error && <div className="banner banner-error">{error}</div>}
 
       <div className="card">
+        <h2 className="section-title"><ScrollText size={17} /> Events</h2>
         {loading ? (
           <div className="empty-state">Loading audit history...</div>
         ) : logs.length === 0 ? (
@@ -127,15 +130,18 @@ export function AuditPage() {
                     <td>{formatDateTime(l.created_at, user?.timezone)}</td>
                     <td>
                       {l.actor_name ? (
-                        <div>
-                          <strong>{l.actor_name}</strong>
-                          <div className="muted" style={{ fontSize: '0.75rem' }}>
-                            {l.actor_email}
+                        <div className="row" style={{ gap: '0.4rem' }}>
+                          <User size={14} className="muted" />
+                          <div>
+                            <strong>{l.actor_name}</strong>
+                            <div className="muted" style={{ fontSize: '0.75rem' }}>
+                              {l.actor_email}
+                            </div>
                           </div>
                         </div>
                       ) : l.api_key_id ? (
                         <span className="badge badge-info">
-                          API Key: {l.api_key_name ?? l.api_key_id.slice(0, 8)}
+                          <KeyRound size={11} /> API Key: {l.api_key_name ?? l.api_key_id.slice(0, 8)}
                         </span>
                       ) : (
                         'System'

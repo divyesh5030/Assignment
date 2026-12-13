@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Building, Save, UserCog, UserPlus, Users } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import type { OrgUserRow, UserRole } from '../api/types';
 import { useAuth } from '../hooks/useAuth';
@@ -112,7 +113,7 @@ export function SettingsPage() {
 
       <div className="grid-2">
         <div className="card">
-          <h2>My Profile</h2>
+          <h2 className="section-title"><UserCog size={17} /> My Profile</h2>
           <form onSubmit={(e) => void handleSaveProfile(e)} style={{ display: 'grid', gap: '0.75rem' }}>
             <label className="field">
               Name
@@ -123,14 +124,14 @@ export function SettingsPage() {
               <input value={myTimezone} onChange={(e) => setMyTimezone(e.target.value)} required />
             </label>
             <button type="submit" className="primary">
-              Save Profile
+              <Save size={14} /> Save Profile
             </button>
           </form>
         </div>
 
         {isAdmin && (
           <div className="card">
-            <h2>Organisation Settings</h2>
+            <h2 className="section-title"><Building size={17} /> Organisation Settings</h2>
             <form onSubmit={(e) => void handleSaveOrg(e)} style={{ display: 'grid', gap: '0.75rem' }}>
               <label className="field">
                 Organisation Timezone
@@ -154,7 +155,7 @@ export function SettingsPage() {
                 />
               </label>
               <button type="submit" className="primary">
-                Save Organisation Settings
+                <Save size={14} /> Save Organisation Settings
               </button>
             </form>
           </div>
@@ -163,7 +164,7 @@ export function SettingsPage() {
 
       {isAdmin && (
         <div className="card">
-          <h2>Organisation Users</h2>
+          <h2 className="section-title"><Users size={17} /> Organisation Users</h2>
           <form onSubmit={(e) => void handleCreateUser(e)} className="form-grid" style={{ marginBottom: '1rem' }}>
             <label className="field">
               Name
@@ -196,7 +197,7 @@ export function SettingsPage() {
               <input value={newUserTz} onChange={(e) => setNewUserTz(e.target.value)} required />
             </label>
             <button type="submit" className="primary">
-              Add User
+              <UserPlus size={14} /> Add User
             </button>
           </form>
 

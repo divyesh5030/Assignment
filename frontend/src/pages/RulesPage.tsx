@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, CheckCircle2, Plus, SlidersHorizontal, Trash2, XCircle } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import type { Applicant, OrgUserRow, ReviewRule, RuleCondition } from '../api/types';
 import { PriorityBadge } from '../components/StatusBadge';
@@ -151,7 +151,7 @@ export function RulesPage() {
       {error && <div className="banner banner-error">{error}</div>}
 
       <div className="card">
-        <h2>Add Rule</h2>
+        <h2 className="section-title"><Plus size={16} /> Add Rule</h2>
         <p className="muted" style={{ marginTop: 0 }}>
           Rules are evaluated top-to-bottom; first matching enabled rule wins. Note: amount
           conditions use minor currency units (e.g. 5000000 = £50,000.00). Default fallback is
@@ -354,7 +354,7 @@ export function RulesPage() {
       </div>
 
       <div className="card">
-        <h2>Ordered Rules ({rules.length})</h2>
+        <h2 className="section-title"><SlidersHorizontal size={17} /> Ordered Rules ({rules.length})</h2>
         {loading ? (
           <div className="empty-state">Loading rules...</div>
         ) : rules.length === 0 ? (
@@ -430,6 +430,7 @@ export function RulesPage() {
                         className={`small ${r.enabled ? 'primary' : ''}`}
                         onClick={() => void handleToggle(r)}
                       >
+                        {r.enabled ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
                         {r.enabled ? 'Enabled' : 'Disabled'}
                       </button>
                     </td>

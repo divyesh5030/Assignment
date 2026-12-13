@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Copy, Search } from 'lucide-react';
+import { Building2, Copy, Eye, Lock, Pencil, Plus, Search, ShieldAlert } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import type { Applicant, ConflictItem } from '../api/types';
 import { useToast } from '../components/Toast';
@@ -129,7 +129,10 @@ export function ApplicantsPage() {
 
       {isOfficerOrAdmin && (
         <div className="card">
-          <h2>{editingId ? 'Edit Applicant' : 'Add Applicant'}</h2>
+          <h2 className="section-title">
+            {editingId ? <Pencil size={16} /> : <Plus size={16} />}
+            {editingId ? 'Edit Applicant' : 'Add Applicant'}
+          </h2>
           <form onSubmit={(e) => void handleSave(e)} className="form-grid">
             <label className="field">
               Organisation Name
@@ -180,9 +183,11 @@ export function ApplicantsPage() {
 
       <div className="card">
         <div className="row" style={{ justifyContent: 'space-between', marginBottom: '0.85rem' }}>
-          <h2 style={{ margin: 0 }}>Directory ({filtered.length})</h2>
-          <div className="row" style={{ gap: '0.35rem' }}>
-            <Search size={15} className="muted" />
+          <h2 className="section-title" style={{ margin: 0 }}><Building2 size={17} /> Directory ({filtered.length})</h2>
+          <div className="input-with-icon">
+            <span className="input-icon">
+              <Search size={14} />
+            </span>
             <input
               type="text"
               placeholder="Filter applicants..."
@@ -241,14 +246,14 @@ export function ApplicantsPage() {
                           </div>
                         ) : (
                           <div className="row">
-                            <span className="badge badge-neutral">Encrypted (AES-256-GCM)</span>
+                            <span className="badge badge-neutral"><Lock size={11} /> Encrypted (AES-256-GCM)</span>
                             {isAdmin && (
                               <button
                                 type="button"
                                 className="small"
                                 onClick={() => void revealIban(a.id)}
                               >
-                                Reveal IBAN (Audited)
+                                <Eye size={13} /> Reveal IBAN (Audited)
                               </button>
                             )}
                           </div>
@@ -268,7 +273,7 @@ export function ApplicantsPage() {
                                 setIban('');
                               }}
                             >
-                              Edit
+                              <Pencil size={12} /> Edit
                             </button>
                           )}
                           <button
@@ -276,7 +281,7 @@ export function ApplicantsPage() {
                             className={`small ${hasConflict ? 'danger' : ''}`}
                             onClick={() => void toggleConflict(a)}
                           >
-                            {hasConflict ? 'Remove Conflict' : 'Declare Conflict'}
+                            <ShieldAlert size={12} /> {hasConflict ? 'Remove Conflict' : 'Declare Conflict'}
                           </button>
                         </div>
                       </td>

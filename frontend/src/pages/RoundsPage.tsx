@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { CalendarClock, CheckCircle2, Lock, Pencil, Plus } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import type { FundingRound } from '../api/types';
 import { formatDateTime, formatMoneyMinor } from '../components/StatusBadge';
@@ -77,7 +78,10 @@ export function RoundsPage() {
 
       {isAdmin && (
         <div className="card">
-          <h2>{editingId ? 'Edit Funding Round' : 'Create Funding Round'}</h2>
+          <h2 className="section-title">
+            {editingId ? <Pencil size={16} /> : <Plus size={16} />}
+            {editingId ? 'Edit Funding Round' : 'Create Funding Round'}
+          </h2>
           <form onSubmit={(e) => void handleSave(e)} className="form-grid">
             <label className="field">
               Round Name
@@ -145,6 +149,7 @@ export function RoundsPage() {
       )}
 
       <div className="card">
+        <h2 className="section-title"><CalendarClock size={17} /> Rounds</h2>
         {loading ? (
           <div className="empty-state">Loading rounds...</div>
         ) : rounds.length === 0 ? (
@@ -173,6 +178,7 @@ export function RoundsPage() {
                     <td>{formatDateTime(r.closing_at_utc, user?.timezone)}</td>
                     <td>
                       <span className={`badge ${r.is_closed ? 'badge-danger' : 'badge-success'}`}>
+                        {r.is_closed ? <Lock size={11} /> : <CheckCircle2 size={11} />}
                         {r.is_closed ? 'Closed' : 'Open'}
                       </span>
                     </td>
@@ -190,7 +196,7 @@ export function RoundsPage() {
                             setClosingTime(r.closing_time);
                           }}
                         >
-                          Edit
+                          <Pencil size={12} /> Edit
                         </button>
                       </td>
                     )}
