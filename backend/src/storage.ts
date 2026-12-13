@@ -116,3 +116,21 @@ export async function getPresignedDownloadUrl(
   });
   return getSignedUrl(getS3PublicClient(), command, { expiresIn: expiresInSeconds });
 }
+
+export interface StorageService {
+  putObjectBuffer(key: string, body: Buffer, contentType: string): Promise<void>;
+  uploadObjectStream(key: string, stream: Readable, contentType: string): Promise<void>;
+  getObjectBuffer(key: string): Promise<Buffer>;
+  getPresignedDownloadUrl(
+    key: string,
+    expiresInSeconds?: number,
+    downloadFilename?: string
+  ): Promise<string>;
+}
+
+export const defaultStorageService: StorageService = {
+  putObjectBuffer,
+  uploadObjectStream,
+  getObjectBuffer,
+  getPresignedDownloadUrl,
+};

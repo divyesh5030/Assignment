@@ -5,19 +5,28 @@ import { getConfig } from './config.js';
 import { checkDbHealth, getPool, type DbExecutor } from './db.js';
 import { errorHandler, NotFoundError } from './middleware/errors.js';
 import { checkRedisHealth } from './redis.js';
+import { createApplicantsRouter } from './routes/applicants.js';
+import { createApplicationsRouter } from './routes/applications.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createHealthRouter, type HealthChecks } from './routes/health.js';
+import { createRoundsRouter } from './routes/rounds.js';
+import { createSettingsRouter } from './routes/settings.js';
 import { createUsersRouter } from './routes/users.js';
-import { checkStorageHealth } from './storage.js';
+import { noopJobEnqueuer, type JobEnqueuer } from './services/notifications.js';
+import { checkStorageHealth, defaultStorageService, type StorageService } from './storage.js';
 
 export interface AppDependencies {
   db?: DbExecutor;
+  storage?: StorageService;
+  enqueuer?: JobEnqueuer;
   healthChecks?: Partial<HealthChecks>;
 }
 
 export function createApp(deps: AppDependencies = {}): Express {
   const cfg = getConfig();
   const db = deps.db ?? getPool();
+  const storage = deps.storage ?? defaultStorageService;
+  const enqueuer = deps.enqueuer ?? noopJobEnqueuer;
   const healthChecks: HealthChecks = {
     checkDb: deps.healthChecks?.checkDb ?? checkDbHealth,
     checkRedis: deps.healthChecks?.checkRedis ?? checkRedisHealth,
@@ -44,6 +53,10 @@ export function createApp(deps: AppDependencies = {}): Express {
   app.use('/', createHealthRouter(healthChecks));
   app.use('/api/auth', createAuthRouter(db));
   app.use('/api/users', createUsersRouter(db));
+  app.use('/api/settings', createSettingsRouter(db));
+  app.use('/api/applicants', createApplicantsRouter(db, enqueuer));
+  app.use('/api/rounds', createRoundsRouter(db));
+  app.use('/api/applications', createApplicationsRouter(db, storage, enqueuer));
 
   app.use('/api/*', (_req, _res, next) => {
     next(new NotFoundError('API endpoint not found'));
