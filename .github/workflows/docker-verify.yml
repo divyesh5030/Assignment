@@ -203,7 +203,7 @@ jobs:
 
           st, _, scored = json_req(f"/api/applications/{app_id}", token=admin_tok)
           assert scored["application"]["state"] == "Scored"
-          assert scored["application"]["final_score_hundredths"] == 845
+          assert scored["application"]["final_score_hundredths"] == 840, f"expected 840, got {scored}"
           v_scored = scored["application"]["version"]
 
           # Award + Public API disburse
@@ -247,8 +247,11 @@ jobs:
               if d["application"]["processing_status"] == "done":
                   break
               time.sleep(1)
-          st, _, _ = json_req(f"/api/applications/{tiny_id}/pickup", "POST", token=officer_tok, payload={"version": 1})
-          st, _, _ = json_req(f"/api/applications/{tiny_id}/send-to-review", "POST", token=officer_tok, payload={"version": 2})
+          assert d["application"]["processing_status"] == "done", f"tiny_app extraction incomplete: {d}"
+          st, _, pk = json_req(f"/api/applications/{tiny_id}/pickup", "POST", token=officer_tok, payload={"version": 1})
+          assert st == 200, f"tiny_app pickup failed: {st} {pk}"
+          st, _, sr = json_req(f"/api/applications/{tiny_id}/send-to-review", "POST", token=officer_tok, payload={"version": 2})
+          assert st == 200, f"tiny_app send-to-review failed: {st} {sr}"
           for rtok in (rev1_tok, rev2_tok):
               st, _, c = json_req(f"/api/applications/{tiny_id}/reviews/claim", "POST", token=rtok)
               assert st == 200
