@@ -6,15 +6,35 @@ import { z } from 'zod';
 import type { DbExecutor } from '../db.js';
 import { APPLICATION_FIELD_NAMES } from '../jobs/extractApplication.js';
 import { createAuthMiddleware, requireRole } from '../middleware/auth.js';
-import { asyncHandler, ConflictError, NotFoundError, ValidationError } from '../middleware/errors.js';
+import {
+  asyncHandler,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+} from '../middleware/errors.js';
 import { requireTenant } from '../middleware/tenant.js';
 import { recordAudit } from '../services/audit.js';
+import {
+  awardApplicationWithBudgetCheck,
+  buildReviewPlaceRow,
+  disburseApplication,
+} from '../services/budget.js';
 import { isApplicationLate } from '../services/closing.js';
 import type { JobEnqueuer } from '../services/notifications.js';
 import type { RealtimePublisher } from '../services/realtime.js';
+import {
+  claimReviewPlace,
+  filterReviewsForViewer,
+  hasApplicantConflict,
+  notifyReviewGroup,
+} from '../services/reviewAssign.js';
+import { evaluateRulesEngine } from '../services/rulesEngine.js';
+import { transitionApplicationState } from '../services/workflow.js';
 import type { StorageService } from '../storage.js';
 import { newId } from '../utils/id.js';
 import { hasPdfMagicBytes, sanitizePdfFilename } from '../utils/pdfMagic.js';
+import { rowToRuleRecord } from './rules.js';
 
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 
@@ -27,6 +47,40 @@ const uploadBodySchema = z.object({
   round_id: z.string().min(1),
   applicant_id: z.string().min(1).optional(),
   external_reference: z.string().max(128).optional(),
+});
+
+const versionOnlySchema = z.object({
+  version: z.number().int().positive(),
+});
+
+const assignOfficerSchema = z.object({
+  officer_id: z.string().min(1),
+  version: z.number().int().positive(),
+});
+
+const linkApplicantSchema = z.object({
+  applicant_id: z.string().min(1).nullable(),
+  version: z.number().int().positive(),
+});
+
+const reasonSchema = z.object({
+  reason: z.string().min(1).max(2000),
+  version: z.number().int().positive(),
+});
+
+const awardSchema = z
+  .object({
+    amount_minor: z.number().int().positive().optional(),
+    amount: z.union([z.number().positive(), z.string().regex(/^\d+(\.\d{1,2})?$/)]).optional(),
+    version: z.number().int().positive(),
+  })
+  .refine((d) => d.amount_minor !== undefined || d.amount !== undefined, {
+    message: 'amount_minor or amount is required',
+  });
+
+const disburseSchema = z.object({
+  payment_reference: z.string().min(1).max(255),
+  version: z.number().int().positive(),
 });
 
 const correctValuesSchema = z.object({
@@ -154,14 +208,39 @@ export function createApplicationsRouter(
     '/:id',
     asyncHandler(async (req, res) => {
       const id = String(req.params.id);
-      const appRow = await req.tenantDb!.findOne<RowDataPacket>('applications', { id });
+      const tenantDb = req.tenantDb!;
+      const appRow = await tenantDb.findOne<RowDataPacket>('applications', { id });
       if (!appRow) {
         throw new NotFoundError('Application not found');
       }
-      const values = await req.tenantDb!.findMany<RowDataPacket>('application_values', {
-        application_id: id,
+
+      if (
+        req.authUser!.role === 'Reviewer' &&
+        (await hasApplicantConflict(tenantDb, req.authUser!.id, appRow.applicant_id as string | null))
+      ) {
+        throw new ForbiddenError('Access denied due to declared conflict of interest');
+      }
+
+      const [values, reviews, round, applicant] = await Promise.all([
+        tenantDb.findMany<RowDataPacket>('application_values', { application_id: id }),
+        tenantDb.findMany<RowDataPacket>('reviews', { application_id: id }, { orderBy: 'place_number ASC' }),
+        tenantDb.findOne<RowDataPacket>('funding_rounds', { id: String(appRow.round_id) }),
+        appRow.applicant_id
+          ? tenantDb.findOne<RowDataPacket>(
+              'applicants',
+              { id: String(appRow.applicant_id) },
+              ['id', 'org_id', 'name', 'type', 'charity_number', 'created_at']
+            )
+          : Promise.resolve(null),
+      ]);
+
+      res.status(200).json({
+        application: appRow,
+        values,
+        reviews: filterReviewsForViewer(reviews, req.authUser!),
+        round,
+        applicant,
       });
-      res.status(200).json({ application: appRow, values });
     })
   );
 
@@ -172,6 +251,12 @@ export function createApplicationsRouter(
       const appRow = await req.tenantDb!.findOne<RowDataPacket>('applications', { id });
       if (!appRow) {
         throw new NotFoundError('Application not found');
+      }
+      if (
+        req.authUser!.role === 'Reviewer' &&
+        (await hasApplicantConflict(req.tenantDb!, req.authUser!.id, appRow.applicant_id as string | null))
+      ) {
+        throw new ForbiddenError('Access denied due to declared conflict of interest');
       }
       const values = await req.tenantDb!.findMany<RowDataPacket>('application_values', {
         application_id: id,
@@ -313,6 +398,60 @@ export function createApplicationsRouter(
   );
 
   router.post(
+    '/:id/link-applicant',
+    requireRole('Officer', 'Admin'),
+    asyncHandler(async (req, res) => {
+      const id = String(req.params.id);
+      const parsed = linkApplicantSchema.parse(req.body);
+      const tenantDb = req.tenantDb!;
+
+      const updated = await tenantDb.transaction(async (tx) => {
+        const appRow = await tx.findOne<RowDataPacket>('applications', { id });
+        if (!appRow) throw new NotFoundError('Application not found');
+        if (Number(appRow.version) !== parsed.version) {
+          throw new ConflictError('Application was updated by someone else', { current: appRow });
+        }
+
+        if (parsed.applicant_id) {
+          const applicant = await tx.findOne<RowDataPacket>('applicants', {
+            id: parsed.applicant_id,
+          });
+          if (!applicant) throw new NotFoundError('Applicant not found');
+        }
+
+        const header = await tx.execute(
+          'UPDATE applications SET applicant_id = ?, version = version + 1 WHERE id = ? AND org_id = ? AND version = ?',
+          [parsed.applicant_id, id, tx.orgId, parsed.version]
+        );
+        if (header.affectedRows === 0) {
+          const fresh = await tx.findOne<RowDataPacket>('applications', { id });
+          throw new ConflictError('Application was updated by someone else', { current: fresh });
+        }
+
+        await recordAudit(tx, {
+          actorUserId: req.authUser!.id,
+          entityType: 'application',
+          entityId: id,
+          action: 'application.applicant_linked',
+          before: { applicant_id: appRow.applicant_id ?? null },
+          after: { applicant_id: parsed.applicant_id },
+        });
+
+        return (await tx.findOne<RowDataPacket>('applications', { id }))!;
+      });
+
+      await realtime.publish({
+        type: 'application.updated',
+        orgId: tenantDb.orgId,
+        applicationId: id,
+        payload: { version: Number(updated.version) },
+      });
+
+      res.status(200).json({ application: updated });
+    })
+  );
+
+  router.post(
     '/:id/re-extract',
     requireRole('Officer', 'Admin'),
     asyncHandler(async (req, res) => {
@@ -334,6 +473,423 @@ export function createApplicationsRouter(
       });
 
       res.status(202).json({ ok: true, processing_status: 'queued' });
+    })
+  );
+
+  router.post(
+    '/:id/pickup',
+    requireRole('Officer', 'Admin'),
+    asyncHandler(async (req, res) => {
+      const id = String(req.params.id);
+      const parsed = versionOnlySchema.parse(req.body);
+
+      const updated = await req.tenantDb!.transaction(async (tx) => {
+        const appRow = await tx.findOne<RowDataPacket>('applications', { id });
+        if (!appRow) throw new NotFoundError('Application not found');
+
+        return transitionApplicationState({
+          tx,
+          enqueuer,
+          realtime,
+          applicationId: id,
+          expectedVersion: parsed.version,
+          toState: 'Eligibility',
+          actorUserId: req.authUser!.id,
+          extraUpdates: { assigned_officer_id: req.authUser!.id },
+          auditDetails: { assigned_officer_id: req.authUser!.id },
+        });
+      });
+
+      res.status(200).json({ application: updated });
+    })
+  );
+
+  router.post(
+    '/:id/assign',
+    requireRole('Admin'),
+    asyncHandler(async (req, res) => {
+      const id = String(req.params.id);
+      const parsed = assignOfficerSchema.parse(req.body);
+
+      const updated = await req.tenantDb!.transaction(async (tx) => {
+        const appRow = await tx.findOne<RowDataPacket>('applications', { id });
+        if (!appRow) throw new NotFoundError('Application not found');
+        if (Number(appRow.version) !== parsed.version) {
+          throw new ConflictError('Application was updated by someone else', { current: appRow });
+        }
+
+        const officer = await tx.findOne<RowDataPacket>('users', { id: parsed.officer_id });
+        if (!officer || !officer.active || !['Officer', 'Admin'].includes(String(officer.role))) {
+          throw new ValidationError('Target assignee must be an active Officer or Admin');
+        }
+
+        if (appRow.state === 'Submitted') {
+          return transitionApplicationState({
+            tx,
+            enqueuer,
+            realtime,
+            applicationId: id,
+            expectedVersion: parsed.version,
+            toState: 'Eligibility',
+            actorUserId: req.authUser!.id,
+            extraUpdates: { assigned_officer_id: parsed.officer_id },
+            auditDetails: { assigned_officer_id: parsed.officer_id },
+          });
+        }
+
+        const resHeader = await tx.execute(
+          'UPDATE applications SET assigned_officer_id = ?, version = version + 1 WHERE id = ? AND org_id = ? AND version = ?',
+          [parsed.officer_id, id, tx.orgId, parsed.version]
+        );
+        if (resHeader.affectedRows === 0) {
+          const fresh = await tx.findOne<RowDataPacket>('applications', { id });
+          throw new ConflictError('Application was updated by someone else', { current: fresh });
+        }
+
+        await recordAudit(tx, {
+          actorUserId: req.authUser!.id,
+          entityType: 'application',
+          entityId: id,
+          action: 'application.officer_assigned',
+          before: { assigned_officer_id: appRow.assigned_officer_id ?? null },
+          after: { assigned_officer_id: parsed.officer_id },
+        });
+
+        return (await tx.findOne<RowDataPacket>('applications', { id }))!;
+      });
+
+      res.status(200).json({ application: updated });
+    })
+  );
+
+  router.post(
+    '/:id/accept-late',
+    requireRole('Admin'),
+    asyncHandler(async (req, res) => {
+      const id = String(req.params.id);
+      const parsed = reasonSchema.parse(req.body);
+
+      const updated = await req.tenantDb!.transaction(async (tx) => {
+        const appRow = await tx.findOne<RowDataPacket>('applications', { id });
+        if (!appRow) throw new NotFoundError('Application not found');
+        if (Number(appRow.version) !== parsed.version) {
+          throw new ConflictError('Application was updated by someone else', { current: appRow });
+        }
+        if (!appRow.is_late) {
+          throw new ValidationError('Application is not late');
+        }
+
+        const now = new Date();
+        const header = await tx.execute(
+          `UPDATE applications
+           SET late_accepted_reason = ?, late_accepted_by = ?, late_accepted_at = ?, version = version + 1
+           WHERE id = ? AND org_id = ? AND version = ?`,
+          [parsed.reason.trim(), req.authUser!.id, now, id, tx.orgId, parsed.version]
+        );
+        if (header.affectedRows === 0) {
+          const fresh = await tx.findOne<RowDataPacket>('applications', { id });
+          throw new ConflictError('Application was updated by someone else', { current: fresh });
+        }
+
+        await recordAudit(tx, {
+          actorUserId: req.authUser!.id,
+          entityType: 'application',
+          entityId: id,
+          action: 'application.late_accepted',
+          before: { late_accepted_at: null },
+          after: { reason: parsed.reason.trim(), late_accepted_at: now.toISOString() },
+        });
+
+        return (await tx.findOne<RowDataPacket>('applications', { id }))!;
+      });
+
+      await realtime.publish({
+        type: 'application.updated',
+        orgId: req.tenantDb!.orgId,
+        applicationId: id,
+        payload: { version: Number(updated.version) },
+      });
+
+      res.status(200).json({ application: updated });
+    })
+  );
+
+  router.post(
+    '/:id/decline-ineligible',
+    requireRole('Officer', 'Admin'),
+    asyncHandler(async (req, res) => {
+      const id = String(req.params.id);
+      const parsed = reasonSchema.parse(req.body);
+
+      const updated = await req.tenantDb!.transaction(async (tx) => {
+        const appRow = await tx.findOne<RowDataPacket>('applications', { id });
+        if (!appRow) throw new NotFoundError('Application not found');
+        if (appRow.state !== 'Eligibility') {
+          throw new ValidationError(`Application must be in "Eligibility" state to decline as ineligible`);
+        }
+        if (
+          req.authUser!.role === 'Officer' &&
+          appRow.assigned_officer_id &&
+          appRow.assigned_officer_id !== req.authUser!.id
+        ) {
+          throw new ForbiddenError('Only the assigned Officer or an Admin can decline this application');
+        }
+
+        const now = new Date();
+        return transitionApplicationState({
+          tx,
+          enqueuer,
+          realtime,
+          applicationId: id,
+          expectedVersion: parsed.version,
+          toState: 'Declined',
+          actorUserId: req.authUser!.id,
+          extraUpdates: {
+            decline_reason: parsed.reason.trim(),
+            decided_by: req.authUser!.id,
+            decided_at: now,
+          },
+          auditDetails: { decline_reason: parsed.reason.trim() },
+        });
+      });
+
+      res.status(200).json({ application: updated });
+    })
+  );
+
+  router.post(
+    '/:id/send-to-review',
+    requireRole('Officer', 'Admin'),
+    asyncHandler(async (req, res) => {
+      const id = String(req.params.id);
+      const parsed = versionOnlySchema.parse(req.body);
+
+      const result = await req.tenantDb!.transaction(async (tx) => {
+        const appRow = await tx.findOne<RowDataPacket>('applications', { id });
+        if (!appRow) throw new NotFoundError('Application not found');
+        if (Number(appRow.version) !== parsed.version) {
+          throw new ConflictError('Application was updated by someone else', { current: appRow });
+        }
+        if (appRow.state !== 'Eligibility') {
+          throw new ValidationError(
+            `Application must be in "Eligibility" state before sending to review (current: "${appRow.state}")`
+          );
+        }
+        if (
+          req.authUser!.role === 'Officer' &&
+          appRow.assigned_officer_id &&
+          appRow.assigned_officer_id !== req.authUser!.id
+        ) {
+          throw new ForbiddenError('Only the assigned Officer or an Admin can send this application to review');
+        }
+
+        if (appRow.is_late && !appRow.late_accepted_at) {
+          throw new ValidationError(
+            'Late application cannot be sent to review unless an Admin accepts it with a reason'
+          );
+        }
+
+        const applicant = appRow.applicant_id
+          ? await tx.findOne<RowDataPacket>('applicants', { id: String(appRow.applicant_id) })
+          : null;
+
+        const ruleRows = await tx.findMany<RowDataPacket>('review_rules', {}, {
+          orderBy: 'sort_order ASC',
+        });
+        const rules = ruleRows.map(rowToRuleRecord);
+
+        const decision = evaluateRulesEngine(rules, {
+          amountMinor:
+            appRow.amount_requested_minor !== null && appRow.amount_requested_minor !== undefined
+              ? Number(appRow.amount_requested_minor)
+              : null,
+          programme: appRow.programme ? String(appRow.programme) : null,
+          applicantType: applicant?.type ? String(applicant.type) : null,
+          applicantId: appRow.applicant_id ? String(appRow.applicant_id) : null,
+        });
+
+        if (decision.outcome === 'decline') {
+          const now = new Date();
+          const declinedApp = await transitionApplicationState({
+            tx,
+            enqueuer,
+            realtime,
+            applicationId: id,
+            expectedVersion: parsed.version,
+            toState: 'Declined',
+            actorUserId: req.authUser!.id,
+            extraUpdates: {
+              deciding_rule_id: decision.decidingRuleId,
+              decline_reason: decision.declineReason,
+              decided_by: req.authUser!.id,
+              decided_at: now,
+            },
+            auditDetails: {
+              deciding_rule_id: decision.decidingRuleId,
+              decline_reason: decision.declineReason,
+              auto_declined_by_rule: true,
+            },
+          });
+          return { application: declinedApp, ruleDecision: decision, reviews: [] };
+        }
+
+        const updatedApp = await transitionApplicationState({
+          tx,
+          enqueuer,
+          realtime,
+          applicationId: id,
+          expectedVersion: parsed.version,
+          toState: 'In review',
+          actorUserId: req.authUser!.id,
+          extraUpdates: {
+            sent_to_review_by: req.authUser!.id,
+            deciding_rule_id: decision.decidingRuleId,
+            required_reviews: decision.reviewCount,
+            review_priority: decision.priority,
+          },
+          auditDetails: {
+            deciding_rule_id: decision.decidingRuleId,
+            required_reviews: decision.reviewCount,
+            reviewer_group: decision.reviewerGroupType,
+            priority: decision.priority,
+          },
+        });
+
+        for (let place = 1; place <= decision.reviewCount; place++) {
+          await tx.insert(
+            'reviews',
+            buildReviewPlaceRow({
+              applicationId: id,
+              placeNumber: place,
+              eligibleGroupType: decision.reviewerGroupType,
+              eligibleUserIds: decision.namedUserIds,
+              priority: decision.priority,
+            })
+          );
+        }
+
+        await notifyReviewGroup(tx, enqueuer, {
+          applicationId: id,
+          applicantId: (appRow.applicant_id as string | null) ?? null,
+          sentByUserId: req.authUser!.id,
+          groupType: decision.reviewerGroupType,
+          namedUserIds: decision.namedUserIds,
+          priority: decision.priority,
+          reviewCount: decision.reviewCount,
+        });
+
+        const createdReviews = await tx.findMany<RowDataPacket>(
+          'reviews',
+          { application_id: id },
+          { orderBy: 'place_number ASC' }
+        );
+
+        return { application: updatedApp, ruleDecision: decision, reviews: createdReviews };
+      });
+
+      res.status(200).json(result);
+    })
+  );
+
+  router.post(
+    '/:id/reviews/claim',
+    asyncHandler(async (req, res) => {
+      const id = String(req.params.id);
+      const claimed = await req.tenantDb!.transaction((tx) =>
+        claimReviewPlace({
+          tx,
+          realtime,
+          applicationId: id,
+          user: req.authUser!,
+        })
+      );
+      res.status(200).json({ review: claimed });
+    })
+  );
+
+  router.post(
+    '/:id/award',
+    requireRole('Admin'),
+    asyncHandler(async (req, res) => {
+      const id = String(req.params.id);
+      const parsed = awardSchema.parse(req.body);
+      const amountMinor =
+        parsed.amount_minor !== undefined
+          ? parsed.amount_minor
+          : new Decimal(String(parsed.amount))
+              .mul(100)
+              .toDecimalPlaces(0, Decimal.ROUND_HALF_UP)
+              .toNumber();
+
+      const updated = await req.tenantDb!.transaction((tx) =>
+        awardApplicationWithBudgetCheck({
+          tx,
+          enqueuer,
+          realtime,
+          applicationId: id,
+          amountMinor,
+          expectedVersion: parsed.version,
+          actorUserId: req.authUser!.id,
+        })
+      );
+
+      res.status(200).json({ application: updated });
+    })
+  );
+
+  router.post(
+    '/:id/decline',
+    requireRole('Admin'),
+    asyncHandler(async (req, res) => {
+      const id = String(req.params.id);
+      const parsed = reasonSchema.parse(req.body);
+
+      const updated = await req.tenantDb!.transaction(async (tx) => {
+        const appRow = await tx.findOne<RowDataPacket>('applications', { id });
+        if (!appRow) throw new NotFoundError('Application not found');
+
+        const now = new Date();
+        return transitionApplicationState({
+          tx,
+          enqueuer,
+          realtime,
+          applicationId: id,
+          expectedVersion: parsed.version,
+          toState: 'Declined',
+          actorUserId: req.authUser!.id,
+          extraUpdates: {
+            decline_reason: parsed.reason.trim(),
+            decided_by: req.authUser!.id,
+            decided_at: now,
+          },
+          auditDetails: { decline_reason: parsed.reason.trim() },
+        });
+      });
+
+      res.status(200).json({ application: updated });
+    })
+  );
+
+  router.post(
+    '/:id/disburse',
+    requireRole('Admin'),
+    asyncHandler(async (req, res) => {
+      const id = String(req.params.id);
+      const parsed = disburseSchema.parse(req.body);
+
+      const updated = await req.tenantDb!.transaction((tx) =>
+        disburseApplication({
+          tx,
+          enqueuer,
+          realtime,
+          applicationId: id,
+          paymentReference: parsed.payment_reference,
+          expectedVersion: parsed.version,
+          actorUserId: req.authUser!.id,
+        })
+      );
+
+      res.status(200).json({ application: updated });
     })
   );
 

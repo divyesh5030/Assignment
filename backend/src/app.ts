@@ -8,8 +8,11 @@ import { checkRedisHealth } from './redis.js';
 import { createApplicantsRouter } from './routes/applicants.js';
 import { createApplicationsRouter } from './routes/applications.js';
 import { createAuthRouter } from './routes/auth.js';
+import { createConflictsRouter } from './routes/conflicts.js';
 import { createHealthRouter, type HealthChecks } from './routes/health.js';
+import { createReviewsRouter } from './routes/reviews.js';
 import { createRoundsRouter } from './routes/rounds.js';
+import { createRulesRouter } from './routes/rules.js';
 import { createSettingsRouter } from './routes/settings.js';
 import { createUsersRouter } from './routes/users.js';
 import { noopJobEnqueuer, type JobEnqueuer } from './services/notifications.js';
@@ -60,6 +63,9 @@ export function createApp(deps: AppDependencies = {}): Express {
   app.use('/api/applicants', createApplicantsRouter(db, enqueuer));
   app.use('/api/rounds', createRoundsRouter(db));
   app.use('/api/applications', createApplicationsRouter(db, storage, enqueuer, realtime));
+  app.use('/api/reviews', createReviewsRouter(db, enqueuer, realtime));
+  app.use('/api/conflicts', createConflictsRouter(db, enqueuer, realtime));
+  app.use('/api/rules', createRulesRouter(db));
 
   app.use('/api/*', (_req, _res, next) => {
     next(new NotFoundError('API endpoint not found'));
