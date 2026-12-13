@@ -1,8 +1,10 @@
 import { createApp } from './app.js';
 import { getConfig } from './config.js';
 import { closePool } from './db.js';
+import { bullMqEnqueuer, closeQueues } from './jobs/queue.js';
 import { closeRedis } from './redis.js';
 import { runMigrations } from './scripts/migrate.js';
+import { createRedisRealtimePublisher } from './services/realtime.js';
 
 async function main(): Promise<void> {
   const cfg = getConfig();
@@ -12,7 +14,10 @@ async function main(): Promise<void> {
     `[${cfg.INSTANCE_ID}] Migrations ready (${applied.length > 0 ? `applied: ${applied.join(', ')}` : 'no pending migrations'})`
   );
 
-  const app = createApp();
+  const app = createApp({
+    enqueuer: bullMqEnqueuer,
+    realtime: createRedisRealtimePublisher(),
+  });
   const server = app.listen(cfg.PORT, () => {
     console.log(`[${cfg.INSTANCE_ID}] API server listening on port ${cfg.PORT}`);
   });
@@ -20,7 +25,7 @@ async function main(): Promise<void> {
   const shutdown = async (signal: string) => {
     console.log(`[${cfg.INSTANCE_ID}] Received ${signal}, shutting down...`);
     server.close(async () => {
-      await Promise.allSettled([closePool(), closeRedis()]);
+      await Promise.allSettled([closeQueues(), closePool(), closeRedis()]);
       process.exit(0);
     });
   };

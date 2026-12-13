@@ -1,12 +1,54 @@
+import { Worker } from 'bullmq';
 import { getConfig } from './config.js';
-import { closePool } from './db.js';
-import { closeRedis, getRedis } from './redis.js';
+import { closePool, getPool } from './db.js';
+import { processExtractApplicationJob } from './jobs/extractApplication.js';
+import { QUEUE_NAMES } from './jobs/queue.js';
+import { processSendEmailJob } from './jobs/sendEmail.js';
+import { closeRedis, createRedisConnection, getRedis } from './redis.js';
+import type { EmailJobPayload } from './services/notifications.js';
+import { createRedisRealtimePublisher } from './services/realtime.js';
+import { defaultStorageService } from './storage.js';
 
 async function main(): Promise<void> {
   const cfg = getConfig();
   const redis = getRedis();
   await redis.ping();
-  console.log(`[${cfg.INSTANCE_ID}] Worker started and connected to Redis & MySQL`);
+
+  const db = getPool();
+  const realtime = createRedisRealtimePublisher(redis);
+
+  const extractWorker = new Worker<{ orgId: string; applicationId: string }>(
+    QUEUE_NAMES.extractApplication,
+    async (job) => {
+      await processExtractApplicationJob({
+        db,
+        storage: defaultStorageService,
+        realtime,
+        orgId: job.data.orgId,
+        applicationId: job.data.applicationId,
+      });
+    },
+    { connection: createRedisConnection(true), concurrency: 4 }
+  );
+
+  const emailWorker = new Worker<EmailJobPayload>(
+    QUEUE_NAMES.sendEmail,
+    async (job) => {
+      await processSendEmailJob(job.data);
+    },
+    { connection: createRedisConnection(true), concurrency: 4 }
+  );
+
+  for (const [name, w] of [
+    ['extract', extractWorker],
+    ['email', emailWorker],
+  ] as const) {
+    w.on('failed', (job, err) => {
+      console.error(`[worker:${name}] Job ${job?.id} failed:`, err);
+    });
+  }
+
+  console.log(`[${cfg.INSTANCE_ID}] Worker started (extract + email queues active)`);
 
   const heartbeat = setInterval(async () => {
     try {
@@ -19,7 +61,12 @@ async function main(): Promise<void> {
   const shutdown = async (signal: string) => {
     console.log(`[worker] Received ${signal}, shutting down...`);
     clearInterval(heartbeat);
-    await Promise.allSettled([closePool(), closeRedis()]);
+    await Promise.allSettled([
+      extractWorker.close(),
+      emailWorker.close(),
+      closePool(),
+      closeRedis(),
+    ]);
     process.exit(0);
   };
 

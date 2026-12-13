@@ -13,12 +13,14 @@ import { createRoundsRouter } from './routes/rounds.js';
 import { createSettingsRouter } from './routes/settings.js';
 import { createUsersRouter } from './routes/users.js';
 import { noopJobEnqueuer, type JobEnqueuer } from './services/notifications.js';
+import { noopRealtimePublisher, type RealtimePublisher } from './services/realtime.js';
 import { checkStorageHealth, defaultStorageService, type StorageService } from './storage.js';
 
 export interface AppDependencies {
   db?: DbExecutor;
   storage?: StorageService;
   enqueuer?: JobEnqueuer;
+  realtime?: RealtimePublisher;
   healthChecks?: Partial<HealthChecks>;
 }
 
@@ -27,6 +29,7 @@ export function createApp(deps: AppDependencies = {}): Express {
   const db = deps.db ?? getPool();
   const storage = deps.storage ?? defaultStorageService;
   const enqueuer = deps.enqueuer ?? noopJobEnqueuer;
+  const realtime = deps.realtime ?? noopRealtimePublisher;
   const healthChecks: HealthChecks = {
     checkDb: deps.healthChecks?.checkDb ?? checkDbHealth,
     checkRedis: deps.healthChecks?.checkRedis ?? checkRedisHealth,
@@ -56,7 +59,7 @@ export function createApp(deps: AppDependencies = {}): Express {
   app.use('/api/settings', createSettingsRouter(db));
   app.use('/api/applicants', createApplicantsRouter(db, enqueuer));
   app.use('/api/rounds', createRoundsRouter(db));
-  app.use('/api/applications', createApplicationsRouter(db, storage, enqueuer));
+  app.use('/api/applications', createApplicationsRouter(db, storage, enqueuer, realtime));
 
   app.use('/api/*', (_req, _res, next) => {
     next(new NotFoundError('API endpoint not found'));
