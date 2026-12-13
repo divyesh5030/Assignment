@@ -2,13 +2,192 @@ openapi: 3.0.3
 info:
   title: Heron Grants Public API
   version: 1.0.0
-  description: Public API for Heron Grants (fully documented in Phase 6).
+  description: |
+    Multi-tenant Grant Management Public API.
+    Authenticate with `Authorization: Bearer <api_key>` or `X-API-Key: <api_key>`.
+    Rate limit: 60 requests per minute per API key (returns HTTP 429 with `Retry-After`).
 servers:
   - url: /api/v1
+security:
+  - BearerAuth: []
+  - ApiKeyHeader: []
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: API key passed as Bearer token
+    ApiKeyHeader:
+      type: apiKey
+      in: header
+      name: X-API-Key
+  schemas:
+    PublicApplication:
+      type: object
+      properties:
+        id:
+          type: string
+        round_id:
+          type: string
+        applicant_id:
+          type: string
+          nullable: true
+        state:
+          type: string
+          enum: [Submitted, Eligibility, In review, Scored, Awarded, Declined, Disbursed]
+        processing_status:
+          type: string
+          enum: [queued, processing, done, failed]
+        final_score:
+          type: string
+          nullable: true
+          example: "8.25"
+        programme:
+          type: string
+          nullable: true
+        amount_requested_minor:
+          type: integer
+          nullable: true
+        amount_currency:
+          type: string
+          nullable: true
+        awarded_amount_minor:
+          type: integer
+          nullable: true
+        awarded_currency:
+          type: string
+          nullable: true
+        payment_reference:
+          type: string
+          nullable: true
+        external_reference:
+          type: string
+          nullable: true
+        is_late:
+          type: boolean
+        received_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
 paths:
   /applications:
     get:
-      summary: List applications
+      summary: List applications for the key's organisation
+      parameters:
+        - in: query
+          name: round_id
+          schema:
+            type: string
+        - in: query
+          name: state
+          schema:
+            type: string
+            enum: [Submitted, Eligibility, In review, Scored, Awarded, Declined, Disbursed]
+        - in: query
+          name: changed_since
+          schema:
+            type: string
+            format: date-time
+        - in: query
+          name: cursor
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
       responses:
         "200":
-          description: Application list
+          description: Cursor-paginated applications
+        "401":
+          description: Unauthorized
+        "429":
+          description: Rate limit exceeded
+    post:
+      summary: Submit a new PDF grant application (requires write scope)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, round_id]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                round_id:
+                  type: string
+                applicant_id:
+                  type: string
+                external_reference:
+                  type: string
+      responses:
+        "201":
+          description: Application created in Submitted state and queued for extraction
+        "400":
+          description: Validation error or invalid PDF
+        "403":
+          description: API key lacks write permission
+        "429":
+          description: Rate limit exceeded
+  /applications/{id}:
+    get:
+      summary: Get single application state and final score
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Application summary
+        "404":
+          description: Not found
+        "429":
+          description: Rate limit exceeded
+  /applications/{id}/payment:
+    post:
+      summary: Record payment disbursement for an Awarded application (requires write scope)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [payment_reference]
+              properties:
+                payment_reference:
+                  type: string
+      responses:
+        "200":
+          description: Application transitioned to Disbursed
+        "400":
+          description: Application is not in Awarded state
+        "403":
+          description: API key lacks write permission
+        "404":
+          description: Not found
+        "429":
+          description: Rate limit exceeded

@@ -1,6 +1,7 @@
 import { Worker } from 'bullmq';
 import { getConfig } from './config.js';
 import { closePool, getPool } from './db.js';
+import { processDeliverWebhookJob, type WebhookJobData } from './jobs/deliverWebhook.js';
 import { processExtractApplicationJob } from './jobs/extractApplication.js';
 import { QUEUE_NAMES } from './jobs/queue.js';
 import { processSendEmailJob } from './jobs/sendEmail.js';
@@ -39,16 +40,25 @@ async function main(): Promise<void> {
     { connection: createRedisConnection(true), concurrency: 4 }
   );
 
+  const webhookWorker = new Worker<WebhookJobData>(
+    QUEUE_NAMES.deliverWebhook,
+    async (job) => {
+      await processDeliverWebhookJob(db, job.data);
+    },
+    { connection: createRedisConnection(true), concurrency: 4 }
+  );
+
   for (const [name, w] of [
     ['extract', extractWorker],
     ['email', emailWorker],
+    ['webhook', webhookWorker],
   ] as const) {
     w.on('failed', (job, err) => {
       console.error(`[worker:${name}] Job ${job?.id} failed:`, err);
     });
   }
 
-  console.log(`[${cfg.INSTANCE_ID}] Worker started (extract + email queues active)`);
+  console.log(`[${cfg.INSTANCE_ID}] Worker started (extract + email + webhook queues active)`);
 
   const heartbeat = setInterval(async () => {
     try {
@@ -64,6 +74,7 @@ async function main(): Promise<void> {
     await Promise.allSettled([
       extractWorker.close(),
       emailWorker.close(),
+      webhookWorker.close(),
       closePool(),
       closeRedis(),
     ]);
