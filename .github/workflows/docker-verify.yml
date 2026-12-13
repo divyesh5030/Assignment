@@ -141,8 +141,13 @@ jobs:
           st, _, _ = json_req("/api/applications/10000000-0000-4000-8000-000000010001", token=org2_tok)
           assert st == 404, f"expected 404 cross-tenant, got {st}"
 
+          # Resolve seeded open & closed rounds dynamically
+          st, _, rounds_res = json_req("/api/rounds", token=officer_tok)
+          assert st == 200
+          open_round_id = next(r["id"] for r in rounds_res["rounds"] if not r["is_closed"])
+          closed_round_id = next(r["id"] for r in rounds_res["rounds"] if r["is_closed"])
+
           # 1. Full flow with PDF worker extraction
-          open_round_id = "10000000-0000-4000-8000-000000030002"
           created = upload_pdf(open_round_id, "samples/sample-01-standard-education.pdf", officer_tok)
           app_id = created["id"]
 
@@ -265,7 +270,6 @@ jobs:
           assert st == 409, f"expected 409 budget refusal, got {st} {refused}"
 
           # 3. Late application Admin gate
-          closed_round_id = "10000000-0000-4000-8000-000000030001"
           late_app = upload_pdf(closed_round_id, "samples/sample-01-standard-education.pdf", officer_tok)
           late_id = late_app["id"]
           assert late_app["is_late"] in (1, True)
