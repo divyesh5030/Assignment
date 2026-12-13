@@ -13,7 +13,7 @@ Multi-tenant grant application, PDF extraction, workflow, peer review, and disbu
 
 ## Setup & Startup (Docker Only)
 
-All commands run via Docker Compose with no host Node or `make` required. `.env` edits are optional—`docker-compose.yml` has working defaults out of the box (you can optionally inspect [.env.example](file:///./.env.example)).
+All commands run via Docker Compose with no host Node or `make` required. `.env` edits are optional—`docker-compose.yml` has working defaults out of the box (you can optionally inspect `.env.example`).
 
 1. **Build and start the full stack:**
 
@@ -103,5 +103,6 @@ curl -H "Authorization: Bearer <KEY>" http://localhost:8080/api/v1/applications
 4. **PDF Extraction Layouts Supported & Not Supported**:
    - **Supported**: Digital text PDFs with inline `Label: value` / `Label - value`, two-column / side-by-side fields on one line (via coordinate x-gap detection in `pdfjs-dist`), value on the line immediately following a label, wrapped multi-line project titles/applicant names, repeated headers/footers across multi-page documents, `£`/`$`/`€`/`GBP` amounts with spaces/commas/decimals, ISO / month-name / ordinal / day-first `dd/mm/yyyy` dates (day-first ambiguous dates receive lower confidence), explicit duration (`months`/`mths`/`years`) or computed from start+end dates, and contact-labelled email prioritization.
    - **Not supported**: Scanned raster PDFs (no OCR), arbitrary multi-paragraph narrative forms without field labels, and rotated vertical tables.
-5. **Local Verification Scope**:
-   - On the authoring Windows workstation, Docker / WSL was not installed, so backend TypeScript compilation (`tsc`), frontend Vite production build, and all Vitest suites (in-memory DB/Redis/S3 mocks + real `pdfjs-dist` extraction on `samples/` and `pdfkit` PDFs) were executed and verified under Node 22. Full container orchestration (`nginx`, `api1`, `api2`, `worker`, `web`, `mysql`, `redis`, `minio`, `mailpit`) and `seed:large` MySQL 8 runtime benchmarking should be run on Ubuntu 24.04 + Docker Engine 27 + Compose v2 using the commands above.
+5. **Verification Scope (Ubuntu 24.04 Docker & Host)**:
+   - **Full Docker Compose Verification (Ubuntu 24.04 CI)**: Verified via `.github/workflows/docker-verify.yml` on `ubuntu-24.04` running `docker compose up -d --build` with zero `.env` edits across all 9 services (`nginx`, `api1`, `api2`, `worker`, `web`, `mysql`, `redis`, `minio`, `mailpit`), `/readyz` readiness, Nginx round-robin `X-Served-By` (`api1`/`api2`), `docker compose exec -T api1 npm test` (8 files / 30 tests), `npm run seed`, live E2E workflow (cross-tenant `404`, worker PDF extraction, MinIO presigned PDF/CSV downloads, Mailpit email delivery, optimistic locking `409`, round budget refusal `409`, late-submission admin gate, and Redis `429` with `Retry-After`), and `npm run seed:large` loading 200,000 Org 1 applications in ~27s with MySQL `EXPLAIN` confirming `idx_apps_org_received_id` (~6ms keyset list query).
+   - **Host Checks**: Backend `tsc` / `vitest` and frontend TypeScript + Vite production build passed locally on Windows (where Docker/WSL is absent), alongside an interactive visual UI check on a local preview server (`Swagger UI` and live `/api` flows were verified inside the Ubuntu 24.04 Docker stack).
