@@ -2,14 +2,16 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import type { Applicant, OrgUserRow, ReviewRule, RuleCondition } from '../api/types';
+import { PriorityBadge } from '../components/StatusBadge';
+import { useToast } from '../components/Toast';
 
 export function RulesPage() {
+  const { pushToast } = useToast();
   const [rules, setRules] = useState<ReviewRule[]>([]);
   const [users, setUsers] = useState<OrgUserRow[]>([]);
   const [applicants, setApplicants] = useState<Applicant[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
 
   // Create form state
   const [name, setName] = useState('');
@@ -52,7 +54,6 @@ export function RulesPage() {
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    setMsg(null);
     try {
       const parsedConditions: RuleCondition[] = conditions.map((c) => {
         if (c.operator === 'is_one_of') {
@@ -93,7 +94,7 @@ export function RulesPage() {
       });
       setName('');
       setDeclineReason('');
-      setMsg('Rule added.');
+      pushToast('Rule created.', 'success');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to create rule');
@@ -148,7 +149,6 @@ export function RulesPage() {
       </div>
 
       {error && <div className="banner banner-error">{error}</div>}
-      {msg && <div className="banner banner-success">{msg}</div>}
 
       <div className="card">
         <h2>Add Rule</h2>
@@ -416,9 +416,12 @@ export function RulesPage() {
                           Auto-decline: {r.decline_reason}
                         </span>
                       ) : (
-                        <span className="badge badge-info">
-                          {r.review_count} reviews · {r.reviewer_group_type} · {r.priority}
-                        </span>
+                        <div className="row" style={{ gap: '0.35rem' }}>
+                          <span className="badge badge-info">
+                            {r.review_count} reviews · {r.reviewer_group_type}
+                          </span>
+                          <PriorityBadge priority={r.priority} />
+                        </div>
                       )}
                     </td>
                     <td>

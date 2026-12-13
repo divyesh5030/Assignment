@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Download, RefreshCw } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Download, FileText, RefreshCw, RotateCcw, Upload } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import type {
   ApplicationSummary,
@@ -15,6 +15,7 @@ import {
   ProcessingBadge,
   StateBadge,
 } from '../components/StatusBadge';
+import { useToast } from '../components/Toast';
 import { useAuth } from '../hooks/useAuth';
 import { useOrgEvents } from '../hooks/useSse';
 
@@ -39,6 +40,9 @@ const PROGRAMMES = [
 
 export function ApplicationsListPage() {
   const { user } = useAuth();
+  const { pushToast } = useToast();
+  const navigate = useNavigate();
+
   const [applications, setApplications] = useState<ApplicationSummary[]>([]);
   const [rounds, setRounds] = useState<FundingRound[]>([]);
   const [users, setUsers] = useState<OrgUserRow[]>([]);
@@ -63,7 +67,6 @@ export function ApplicationsListPage() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
 
-  // CSV Export status
   const [exportState, setExportState] = useState<{
     id: string;
     status: CsvExportRow['status'];
@@ -138,21 +141,27 @@ export function ApplicationsListPage() {
     void loadApplications();
   }, [loadApplications]);
 
-  const pollExport = useCallback(async (exportId: string) => {
-    try {
-      const res = await apiFetch<{ export: CsvExportRow; download_url: string | null }>(
-        `/api/exports/${exportId}`
-      );
-      setExportState({
-        id: exportId,
-        status: res.export.status,
-        downloadUrl: res.download_url,
-        rowCount: res.export.row_count,
-      });
-    } catch {
-      // ignore transient poll error
-    }
-  }, []);
+  const pollExport = useCallback(
+    async (exportId: string) => {
+      try {
+        const res = await apiFetch<{ export: CsvExportRow; download_url: string | null }>(
+          `/api/exports/${exportId}`
+        );
+        setExportState({
+          id: exportId,
+          status: res.export.status,
+          downloadUrl: res.download_url,
+          rowCount: res.export.row_count,
+        });
+        if (res.export.status === 'done') {
+          pushToast(`CSV export ready (${res.export.row_count} rows).`, 'success');
+        }
+      } catch {
+        // ignore transient poll error
+      }
+    },
+    [pushToast]
+  );
 
   useEffect(() => {
     if (!exportState || exportState.status === 'done' || exportState.status === 'failed') {
@@ -175,6 +184,21 @@ export function ApplicationsListPage() {
   const resetPaging = () => {
     setCursorStack([]);
     setCurrentCursor(null);
+  };
+
+  const activeFilterCount = [roundId, state, programme, reviewerId, isLate, dateFrom, dateTo, search.trim()]
+    .filter(Boolean).length;
+
+  const clearFilters = () => {
+    setRoundId('');
+    setState('');
+    setProgramme('');
+    setReviewerId('');
+    setIsLate('');
+    setDateFrom('');
+    setDateTo('');
+    setSearch('');
+    resetPaging();
   };
 
   const handleStartExport = async () => {
@@ -202,15 +226,28 @@ export function ApplicationsListPage() {
         downloadUrl: null,
         rowCount: 0,
       });
+      pushToast('CSV export queued in background.', 'info');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to start CSV export');
     }
   };
 
+  const lateOnPage = applications.filter((a) => Boolean(a.is_late)).length;
+  const scoredOnPage = applications.filter((a) => a.final_score_hundredths !== null).length;
+  const totalReqMinor = applications.reduce(
+    (sum, a) => sum + Number(a.amount_requested_minor ?? 0),
+    0
+  );
+
   return (
     <div>
       <div className="page-header">
-        <h1>Applications</h1>
+        <div>
+          <h1>Applications</h1>
+          <p className="page-subtitle">
+            Browse, filter, and export grant applications across funding rounds.
+          </p>
+        </div>
         <div className="row">
           <button type="button" onClick={() => void handleStartExport()}>
             <Download size={15} /> Export CSV
@@ -220,9 +257,33 @@ export function ApplicationsListPage() {
           </button>
           {(user?.role === 'Officer' || user?.role === 'Admin') && (
             <Link to="/upload" className="btn primary">
-              Upload PDF
+              <Upload size={15} /> Upload PDF
             </Link>
           )}
+        </div>
+      </div>
+
+      {/* Summary KPI strip */}
+      <div className="kpi-grid">
+        <div className="kpi-card">
+          <div className="kpi-label">Showing on Page</div>
+          <div className="kpi-value">{applications.length}</div>
+          <div className="kpi-hint">Page {cursorStack.length + 1}{hasMore ? ' (more available)' : ''}</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Scored</div>
+          <div className="kpi-value">{scoredOnPage}</div>
+          <div className="kpi-hint">With final average score</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Late Submissions</div>
+          <div className="kpi-value">{lateOnPage}</div>
+          <div className="kpi-hint">Received at or after closing</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Requested (Page Total)</div>
+          <div className="kpi-value">{formatMoneyMinor(totalReqMinor, applications[0]?.amount_currency ?? 'GBP')}</div>
+          <div className="kpi-hint">Across visible rows</div>
         </div>
       </div>
 
@@ -242,13 +303,45 @@ export function ApplicationsListPage() {
               rel="noreferrer"
               className="btn primary small"
             >
-              Download CSV
+              <Download size={14} /> Download CSV
             </a>
           )}
         </div>
       )}
 
+      {/* Quick state chips + detailed filter controls */}
       <div className="card">
+        <div className="chip-bar" role="group" aria-label="Quick state filter">
+          <button
+            type="button"
+            className={`chip ${state === '' ? 'active' : ''}`}
+            onClick={() => {
+              setState('');
+              resetPaging();
+            }}
+          >
+            All states
+          </button>
+          {STATES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              className={`chip ${state === s ? 'active' : ''}`}
+              onClick={() => {
+                setState(state === s ? '' : s);
+                resetPaging();
+              }}
+            >
+              {s}
+            </button>
+          ))}
+          {activeFilterCount > 0 && (
+            <button type="button" className="small ghost" onClick={clearFilters}>
+              <RotateCcw size={13} /> Clear filters ({activeFilterCount})
+            </button>
+          )}
+        </div>
+
         <div className="form-grid">
           <label className="field">
             Round
@@ -263,24 +356,6 @@ export function ApplicationsListPage() {
               {rounds.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="field">
-            State
-            <select
-              value={state}
-              onChange={(e) => {
-                setState(e.target.value);
-                resetPaging();
-              }}
-            >
-              <option value="">All states</option>
-              {STATES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
                 </option>
               ))}
             </select>
@@ -325,7 +400,7 @@ export function ApplicationsListPage() {
           </label>
 
           <label className="field">
-            Late status
+            Timeliness
             <select
               value={isLate}
               onChange={(e) => {
@@ -367,7 +442,7 @@ export function ApplicationsListPage() {
             Search
             <input
               type="text"
-              placeholder="ID, applicant, ref..."
+              placeholder="Applicant, ID, ref..."
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -377,33 +452,32 @@ export function ApplicationsListPage() {
           </label>
 
           <label className="field">
-            Sort by
-            <select
-              value={sortBy}
-              onChange={(e) => {
-                setSortBy(e.target.value);
-                resetPaging();
-              }}
-            >
-              <option value="received_at">Received date</option>
-              <option value="final_score">Final score</option>
-              <option value="amount_requested">Amount requested</option>
-              <option value="updated_at">Last updated</option>
-            </select>
-          </label>
-
-          <label className="field">
-            Direction
-            <select
-              value={sortDir}
-              onChange={(e) => {
-                setSortDir(e.target.value as 'asc' | 'desc');
-                resetPaging();
-              }}
-            >
-              <option value="desc">Descending</option>
-              <option value="asc">Ascending</option>
-            </select>
+            Sort
+            <div className="row" style={{ gap: '0.35rem' }}>
+              <select
+                value={sortBy}
+                onChange={(e) => {
+                  setSortBy(e.target.value);
+                  resetPaging();
+                }}
+                style={{ flex: 1 }}
+              >
+                <option value="received_at">Received</option>
+                <option value="final_score">Score</option>
+                <option value="amount_requested">Amount</option>
+                <option value="updated_at">Updated</option>
+              </select>
+              <select
+                value={sortDir}
+                onChange={(e) => {
+                  setSortDir(e.target.value as 'asc' | 'desc');
+                  resetPaging();
+                }}
+              >
+                <option value="desc">Desc</option>
+                <option value="asc">Asc</option>
+              </select>
+            </div>
           </label>
         </div>
       </div>
@@ -414,7 +488,15 @@ export function ApplicationsListPage() {
         {loading ? (
           <div className="empty-state">Loading applications...</div>
         ) : applications.length === 0 ? (
-          <div className="empty-state">No applications match the selected filters.</div>
+          <div className="empty-state">
+            <FileText size={32} />
+            <div>No applications match your current filters.</div>
+            {activeFilterCount > 0 && (
+              <button type="button" className="small" onClick={clearFilters}>
+                Reset filters
+              </button>
+            )}
+          </div>
         ) : (
           <div className="table-wrap">
             <table>
@@ -424,39 +506,66 @@ export function ApplicationsListPage() {
                   <th>Applicant</th>
                   <th>Round</th>
                   <th>Programme</th>
-                  <th>Requested</th>
+                  <th className="num">Requested</th>
                   <th>State</th>
                   <th>Extraction</th>
-                  <th>Score</th>
+                  <th className="num">Score</th>
                   <th>Received</th>
                 </tr>
               </thead>
               <tbody>
                 {applications.map((a) => (
-                  <tr key={a.id}>
+                  <tr
+                    key={a.id}
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => navigate(`/applications/${a.id}`)}
+                  >
                     <td>
-                      <Link to={`/applications/${a.id}`} style={{ fontWeight: 600 }}>
+                      <Link
+                        to={`/applications/${a.id}`}
+                        style={{ fontWeight: 600 }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         {a.pdf_filename || a.id.slice(0, 8)}
                       </Link>
-                      <div className="mono muted">{a.id.slice(0, 12)}...</div>
-                      {Boolean(a.is_late) && (
-                        <span className="badge badge-danger" style={{ marginTop: '0.25rem' }}>
-                          {a.late_accepted_at ? 'LATE (Accepted)' : 'LATE'}
-                        </span>
-                      )}
+                      <div className="row" style={{ gap: '0.35rem', marginTop: '0.2rem' }}>
+                        <span className="mono muted">{a.id.slice(0, 12)}</span>
+                        {a.external_reference && (
+                          <span className="badge badge-neutral mono">{a.external_reference}</span>
+                        )}
+                        {Boolean(a.is_late) && (
+                          <span className="badge badge-danger">
+                            {a.late_accepted_at ? 'LATE (Accepted)' : 'LATE'}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td>{a.applicant_name ?? <span className="muted">Unlinked</span>}</td>
                     <td>{a.round_name ?? a.round_id.slice(0, 8)}</td>
-                    <td>{a.programme ?? '—'}</td>
-                    <td>{formatMoneyMinor(a.amount_requested_minor, a.amount_currency)}</td>
+                    <td>
+                      {a.programme ? (
+                        <span className="badge badge-neutral">{a.programme}</span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="num" style={{ fontWeight: 500 }}>
+                      {formatMoneyMinor(a.amount_requested_minor, a.amount_currency)}
+                    </td>
                     <td>
                       <StateBadge state={a.state} />
                     </td>
                     <td>
                       <ProcessingBadge status={a.processing_status} />
                     </td>
-                    <td style={{ fontWeight: 600 }}>{formatScore(a.final_score_hundredths)}</td>
-                    <td>{formatDateTime(a.received_at, user?.timezone)}</td>
+                    <td className="num" style={{ fontWeight: 700 }}>
+                      {a.final_score_hundredths !== null ? (
+                        <span className="badge badge-info">{formatScore(a.final_score_hundredths)}</span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="num">{formatDateTime(a.received_at, user?.timezone)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -475,9 +584,9 @@ export function ApplicationsListPage() {
               setCurrentCursor(prevCursor === '__FIRST__' ? null : prevCursor);
             }}
           >
-            Previous
+            &larr; Previous
           </button>
-          <span className="muted">Page {cursorStack.length + 1}</span>
+          <span className="muted">Keyset Page {cursorStack.length + 1}</span>
           <button
             type="button"
             disabled={!hasMore || !nextCursor}
@@ -487,7 +596,7 @@ export function ApplicationsListPage() {
               setCurrentCursor(nextCursor);
             }}
           >
-            Next
+            Next &rarr;
           </button>
         </div>
       </div>

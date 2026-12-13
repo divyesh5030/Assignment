@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Copy } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import type { WebhookDeliveryRow, WebhookRow } from '../api/types';
 import { formatDateTime } from '../components/StatusBadge';
+import { useToast } from '../components/Toast';
 import { useAuth } from '../hooks/useAuth';
 
 const ALL_EVENTS = [
@@ -12,6 +14,7 @@ const ALL_EVENTS = [
 
 export function WebhooksPage() {
   const { user } = useAuth();
+  const { pushToast } = useToast();
   const [webhooks, setWebhooks] = useState<WebhookRow[]>([]);
   const [deliveries, setDeliveries] = useState<WebhookDeliveryRow[]>([]);
   const [selectedWebhookId, setSelectedWebhookId] = useState<string | null>(null);
@@ -50,6 +53,7 @@ export function WebhooksPage() {
       });
       setCreatedSecret(res.secret);
       setUrl('');
+      pushToast('Webhook endpoint registered.', 'success');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to register webhook');
@@ -62,6 +66,7 @@ export function WebhooksPage() {
         method: 'PATCH',
         json: { enabled: !w.enabled },
       });
+      pushToast(`Webhook ${w.enabled ? 'disabled' : 'enabled'}.`, 'info');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Toggle failed');
@@ -75,6 +80,7 @@ export function WebhooksPage() {
         setSelectedWebhookId(null);
         setDeliveries([]);
       }
+      pushToast('Webhook deleted.', 'info');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Delete failed');
@@ -96,18 +102,33 @@ export function WebhooksPage() {
   return (
     <div>
       <div className="page-header">
-        <h1>Webhooks</h1>
+        <div>
+          <h1>Webhooks</h1>
+          <p className="page-subtitle">
+            Receive HMAC-SHA256 signed event payloads with automatic exponential backoff retries.
+          </p>
+        </div>
       </div>
 
       {error && <div className="banner banner-error">{error}</div>}
       {createdSecret && (
         <div className="banner banner-success">
-          <div>
+          <div style={{ flex: 1 }}>
             <strong>Webhook signing secret (HMAC-SHA256):</strong>
             <div className="mono" style={{ marginTop: '0.2rem', userSelect: 'all' }}>
               {createdSecret}
             </div>
           </div>
+          <button
+            type="button"
+            className="primary small"
+            onClick={() => {
+              void navigator.clipboard?.writeText(createdSecret);
+              pushToast('Signing secret copied!', 'success');
+            }}
+          >
+            <Copy size={13} /> Copy Secret
+          </button>
         </div>
       )}
 
@@ -227,7 +248,7 @@ export function WebhooksPage() {
                 <tbody>
                   {deliveries.map((d) => (
                     <tr key={d.id}>
-                      <td>{formatDateTime(d.last_attempt_at ?? d.created_at, user?.timezone)}</td>
+                      <td className="num">{formatDateTime(d.last_attempt_at ?? d.created_at, user?.timezone)}</td>
                       <td className="mono">{d.event}</td>
                       <td>
                         <span

@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 import type { ApplicationState } from '../api/types';
 
 export function StateBadge({ state }: { state: ApplicationState | string }) {
@@ -26,6 +27,64 @@ export function ProcessingBadge({ status }: { status: string }) {
       : 'badge-neutral';
 
   return <span className={`badge ${cls}`}>{status}</span>;
+}
+
+export function PriorityBadge({ priority }: { priority: string | null | undefined }) {
+  if (!priority) return null;
+  const cls =
+    priority === 'Urgent'
+      ? 'badge-danger'
+      : priority === 'High'
+      ? 'badge-warning'
+      : priority === 'Normal'
+      ? 'badge-info'
+      : 'badge-neutral';
+  return <span className={`badge ${cls}`}>{priority}</span>;
+}
+
+const HAPPY_PATH: ApplicationState[] = [
+  'Submitted',
+  'Eligibility',
+  'In review',
+  'Scored',
+  'Awarded',
+  'Disbursed',
+];
+
+export function WorkflowStepper({ state }: { state: ApplicationState }) {
+  if (state === 'Declined') {
+    return (
+      <div className="stepper" aria-label="Workflow status">
+        <div className="step-item declined">
+          <span className="step-dot">✕</span>
+          <span>Declined (Final)</span>
+        </div>
+      </div>
+    );
+  }
+
+  const currentIdx = HAPPY_PATH.indexOf(state);
+  return (
+    <div className="stepper" aria-label="Workflow progress">
+      {HAPPY_PATH.map((step, idx) => {
+        const isDone = idx < currentIdx || state === 'Disbursed';
+        const isCurrent = idx === currentIdx && state !== 'Disbursed';
+        return (
+          <div key={step} style={{ display: 'contents' }}>
+            <div className={`step-item ${isDone ? 'done' : isCurrent ? 'current' : ''}`}>
+              <span className="step-dot">
+                {isDone ? <Check size={11} /> : idx + 1}
+              </span>
+              <span>{step}</span>
+            </div>
+            {idx < HAPPY_PATH.length - 1 && (
+              <div className={`step-line ${idx < currentIdx ? 'done' : ''}`} />
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 export function formatMoneyMinor(

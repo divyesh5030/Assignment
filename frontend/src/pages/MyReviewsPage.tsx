@@ -2,19 +2,26 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch, ApiError } from '../api/client';
 import type { Applicant, ConflictItem, ReviewPlace } from '../api/types';
-import { formatDateTime, formatMoneyMinor, formatScore, StateBadge } from '../components/StatusBadge';
+import {
+  formatDateTime,
+  formatMoneyMinor,
+  formatScore,
+  PriorityBadge,
+  StateBadge,
+} from '../components/StatusBadge';
+import { useToast } from '../components/Toast';
 import { useAuth } from '../hooks/useAuth';
 import { useOrgEvents } from '../hooks/useSse';
 
 export function MyReviewsPage() {
   const { user } = useAuth();
+  const { pushToast } = useToast();
   const [assigned, setAssigned] = useState<ReviewPlace[]>([]);
   const [claimable, setClaimable] = useState<ReviewPlace[]>([]);
   const [conflicts, setConflicts] = useState<ConflictItem[]>([]);
   const [applicants, setApplicants] = useState<Applicant[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
 
   const [conflictApplicantId, setConflictApplicantId] = useState('');
   const [conflictReason, setConflictReason] = useState('');
@@ -51,10 +58,9 @@ export function MyReviewsPage() {
 
   const handleClaim = async (appId: string) => {
     setError(null);
-    setMsg(null);
     try {
       await apiFetch(`/api/applications/${appId}/reviews/claim`, { method: 'POST' });
-      setMsg('Review place claimed! Open the application to submit your score.');
+      pushToast('Review place claimed! Open the application to score.', 'success');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not claim review');
@@ -65,7 +71,6 @@ export function MyReviewsPage() {
     e.preventDefault();
     if (!conflictApplicantId) return;
     setError(null);
-    setMsg(null);
     try {
       const res = await apiFetch<{ voidedReviewIds: string[] }>('/api/conflicts', {
         method: 'POST',
@@ -73,10 +78,11 @@ export function MyReviewsPage() {
       });
       setConflictApplicantId('');
       setConflictReason('');
-      setMsg(
+      pushToast(
         res.voidedReviewIds.length > 0
-          ? `Conflict declared; ${res.voidedReviewIds.length} active review(s) voided and replaced.`
-          : 'Conflict declared.'
+          ? `Conflict declared; ${res.voidedReviewIds.length} review(s) voided & replaced.`
+          : 'Conflict declared.',
+        'success'
       );
       await load();
     } catch (err) {
@@ -88,6 +94,7 @@ export function MyReviewsPage() {
     setError(null);
     try {
       await apiFetch(`/api/conflicts/${id}`, { method: 'DELETE' });
+      pushToast('Conflict removed.', 'info');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to remove conflict');
@@ -100,11 +107,38 @@ export function MyReviewsPage() {
   return (
     <div>
       <div className="page-header">
-        <h1>My Reviews &amp; Conflicts of Interest</h1>
+        <div>
+          <h1>My Reviews &amp; Conflicts</h1>
+          <p className="page-subtitle">
+            Claim open review places, submit scores, and manage applicant conflicts of interest.
+          </p>
+        </div>
+      </div>
+
+      <div className="kpi-grid">
+        <div className="kpi-card">
+          <div className="kpi-label">Claimed Pending</div>
+          <div className="kpi-value">{pendingAssigned.length}</div>
+          <div className="kpi-hint">Awaiting your score</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Open Places</div>
+          <div className="kpi-value">{claimable.length}</div>
+          <div className="kpi-hint">Eligible to claim</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Submitted</div>
+          <div className="kpi-value">{submittedAssigned.length}</div>
+          <div className="kpi-hint">Completed reviews</div>
+        </div>
+        <div className="kpi-card">
+          <div className="kpi-label">Declared Conflicts</div>
+          <div className="kpi-value">{conflicts.length}</div>
+          <div className="kpi-hint">Hidden from your queue</div>
+        </div>
       </div>
 
       {error && <div className="banner banner-error">{error}</div>}
-      {msg && <div className="banner banner-success">{msg}</div>}
 
       {loading ? (
         <div className="card empty-state">Loading reviews...</div>
@@ -122,7 +156,7 @@ export function MyReviewsPage() {
                       <th>Application</th>
                       <th>Priority</th>
                       <th>Programme</th>
-                      <th>Requested</th>
+                      <th className="num">Requested</th>
                       <th>Action</th>
                     </tr>
                   </thead>
@@ -130,15 +164,15 @@ export function MyReviewsPage() {
                     {pendingAssigned.map((r) => (
                       <tr key={r.id}>
                         <td>
-                          <Link to={`/applications/${r.application_id}`} style={{ fontWeight: 600 }}>
-                            {r.application_id.slice(0, 12)}...
+                          <Link to={`/applications/${r.application_id}`} className="mono" style={{ fontWeight: 600 }}>
+                            {r.application_id.slice(0, 14)}...
                           </Link>
                         </td>
                         <td>
-                          <span className="badge badge-warning">{r.priority}</span>
+                          <PriorityBadge priority={r.priority} />
                         </td>
                         <td>{r.programme ?? '—'}</td>
-                        <td>{formatMoneyMinor(r.amount_requested_minor, r.amount_currency)}</td>
+                        <td className="num">{formatMoneyMinor(r.amount_requested_minor, r.amount_currency)}</td>
                         <td>
                           <Link to={`/applications/${r.application_id}`} className="btn primary small">
                             Score Application
@@ -164,7 +198,7 @@ export function MyReviewsPage() {
                       <th>Application</th>
                       <th>Priority</th>
                       <th>Programme</th>
-                      <th>Requested</th>
+                      <th className="num">Requested</th>
                       <th>Received</th>
                       <th>Action</th>
                     </tr>
@@ -173,16 +207,16 @@ export function MyReviewsPage() {
                     {claimable.map((r) => (
                       <tr key={r.id}>
                         <td>
-                          <Link to={`/applications/${r.application_id}`}>
-                            {r.application_id.slice(0, 12)}...
+                          <Link to={`/applications/${r.application_id}`} className="mono">
+                            {r.application_id.slice(0, 14)}...
                           </Link>
                         </td>
                         <td>
-                          <span className="badge badge-info">{r.priority}</span>
+                          <PriorityBadge priority={r.priority} />
                         </td>
                         <td>{r.programme ?? '—'}</td>
-                        <td>{formatMoneyMinor(r.amount_requested_minor, r.amount_currency)}</td>
-                        <td>{formatDateTime(r.received_at, user?.timezone)}</td>
+                        <td className="num">{formatMoneyMinor(r.amount_requested_minor, r.amount_currency)}</td>
+                        <td className="num">{formatDateTime(r.received_at, user?.timezone)}</td>
                         <td>
                           <button
                             type="button"
@@ -211,7 +245,7 @@ export function MyReviewsPage() {
                     <tr>
                       <th>Application</th>
                       <th>App State</th>
-                      <th>Weighted Score</th>
+                      <th className="num">Weighted Score</th>
                       <th>Submitted</th>
                     </tr>
                   </thead>
@@ -219,15 +253,15 @@ export function MyReviewsPage() {
                     {submittedAssigned.map((r) => (
                       <tr key={r.id}>
                         <td>
-                          <Link to={`/applications/${r.application_id}`}>
-                            {r.application_id.slice(0, 12)}...
+                          <Link to={`/applications/${r.application_id}`} className="mono">
+                            {r.application_id.slice(0, 14)}...
                           </Link>
                         </td>
                         <td>{r.application_state ? <StateBadge state={r.application_state} /> : '—'}</td>
-                        <td>
+                        <td className="num">
                           <strong>{formatScore(r.weighted_score_hundredths)}</strong>
                         </td>
-                        <td>{formatDateTime(r.submitted_at, user?.timezone)}</td>
+                        <td className="num">{formatDateTime(r.submitted_at, user?.timezone)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -291,7 +325,7 @@ export function MyReviewsPage() {
                         <td style={{ fontWeight: 600 }}>{c.applicant_name}</td>
                         <td>{c.applicant_type}</td>
                         <td>{c.reason ?? '—'}</td>
-                        <td>{formatDateTime(c.created_at, user?.timezone)}</td>
+                        <td className="num">{formatDateTime(c.created_at, user?.timezone)}</td>
                         <td>
                           <button
                             type="button"

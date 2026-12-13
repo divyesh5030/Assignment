@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Copy, Search } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import type { Applicant, ConflictItem } from '../api/types';
+import { useToast } from '../components/Toast';
 import { useAuth } from '../hooks/useAuth';
 
 export function ApplicantsPage() {
   const { user } = useAuth();
+  const { pushToast } = useToast();
   const [applicants, setApplicants] = useState<Applicant[]>([]);
   const [conflicts, setConflicts] = useState<ConflictItem[]>([]);
   const [revealedIbans, setRevealedIbans] = useState<Record<string, string | null>>({});
+  const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
 
   const [name, setName] = useState('');
   const [type, setType] = useState<Applicant['type']>('Charity');
@@ -45,7 +48,6 @@ export function ApplicantsPage() {
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    setMessage(null);
     try {
       const payload: Record<string, unknown> = {
         name,
@@ -56,10 +58,10 @@ export function ApplicantsPage() {
 
       if (editingId) {
         await apiFetch(`/api/applicants/${editingId}`, { method: 'PATCH', json: payload });
-        setMessage('Applicant updated.');
+        pushToast('Applicant updated.', 'success');
       } else {
         await apiFetch('/api/applicants', { method: 'POST', json: payload });
-        setMessage('Applicant created.');
+        pushToast('Applicant created.', 'success');
       }
       setEditingId(null);
       setName('');
@@ -76,6 +78,7 @@ export function ApplicantsPage() {
     try {
       const res = await apiFetch<{ iban: string | null }>(`/api/applicants/${id}/iban`);
       setRevealedIbans((prev) => ({ ...prev, [id]: res.iban }));
+      pushToast('IBAN decrypted and access audited.', 'info');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to reveal IBAN');
     }
@@ -83,18 +86,17 @@ export function ApplicantsPage() {
 
   const toggleConflict = async (applicant: Applicant) => {
     setError(null);
-    setMessage(null);
     const existing = conflicts.find((c) => c.applicant_id === applicant.id);
     try {
       if (existing) {
         await apiFetch(`/api/conflicts/${existing.id}`, { method: 'DELETE' });
-        setMessage(`Removed conflict for ${applicant.name}`);
+        pushToast(`Removed conflict for ${applicant.name}`, 'info');
       } else {
         await apiFetch('/api/conflicts', {
           method: 'POST',
           json: { applicant_id: applicant.id, reason: 'Declared in applicant directory' },
         });
-        setMessage(`Declared conflict for ${applicant.name}`);
+        pushToast(`Declared conflict for ${applicant.name}`, 'success');
       }
       await load();
     } catch (err) {
@@ -102,14 +104,28 @@ export function ApplicantsPage() {
     }
   };
 
+  const filtered = applicants.filter((a) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      a.name.toLowerCase().includes(q) ||
+      a.type.toLowerCase().includes(q) ||
+      (a.charity_number ?? '').toLowerCase().includes(q)
+    );
+  });
+
   return (
     <div>
       <div className="page-header">
-        <h1>Applicants</h1>
+        <div>
+          <h1>Applicants</h1>
+          <p className="page-subtitle">
+            Manage applicant organisations, encrypted IBAN bank details, and conflicts of interest.
+          </p>
+        </div>
       </div>
 
       {error && <div className="banner banner-error">{error}</div>}
-      {message && <div className="banner banner-success">{message}</div>}
 
       {isOfficerOrAdmin && (
         <div className="card">
@@ -163,10 +179,23 @@ export function ApplicantsPage() {
       )}
 
       <div className="card">
+        <div className="row" style={{ justifyContent: 'space-between', marginBottom: '0.85rem' }}>
+          <h2 style={{ margin: 0 }}>Directory ({filtered.length})</h2>
+          <div className="row" style={{ gap: '0.35rem' }}>
+            <Search size={15} className="muted" />
+            <input
+              type="text"
+              placeholder="Filter applicants..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+        </div>
+
         {loading ? (
           <div className="empty-state">Loading applicants...</div>
-        ) : applicants.length === 0 ? (
-          <div className="empty-state">No applicants found.</div>
+        ) : filtered.length === 0 ? (
+          <div className="empty-state">No applicants match your search.</div>
         ) : (
           <div className="table-wrap">
             <table>
@@ -180,22 +209,39 @@ export function ApplicantsPage() {
                 </tr>
               </thead>
               <tbody>
-                {applicants.map((a) => {
+                {filtered.map((a) => {
                   const hasConflict = conflicts.some((c) => c.applicant_id === a.id);
                   const revealed = revealedIbans[a.id];
                   return (
                     <tr key={a.id}>
                       <td style={{ fontWeight: 600 }}>{a.name}</td>
-                      <td>{a.type}</td>
-                      <td>{a.charity_number ?? '—'}</td>
+                      <td>
+                        <span className="badge badge-neutral">{a.type}</span>
+                      </td>
+                      <td className="mono">{a.charity_number ?? '—'}</td>
                       <td>
                         {!a.has_iban ? (
                           <span className="muted">Not set</span>
                         ) : revealed !== undefined ? (
-                          <span className="mono">{revealed ?? 'Not set'}</span>
+                          <div className="row" style={{ gap: '0.35rem' }}>
+                            <span className="mono" style={{ fontWeight: 600 }}>{revealed ?? 'Not set'}</span>
+                            {revealed && (
+                              <button
+                                type="button"
+                                className="small"
+                                onClick={() => {
+                                  void navigator.clipboard?.writeText(revealed);
+                                  pushToast('IBAN copied to clipboard', 'info');
+                                }}
+                                title="Copy IBAN"
+                              >
+                                <Copy size={12} />
+                              </button>
+                            )}
+                          </div>
                         ) : (
                           <div className="row">
-                            <span className="badge badge-neutral">Encrypted on file</span>
+                            <span className="badge badge-neutral">Encrypted (AES-256-GCM)</span>
                             {isAdmin && (
                               <button
                                 type="button"

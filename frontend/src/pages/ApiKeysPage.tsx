@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { Copy, ExternalLink } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import type { ApiKeyRow } from '../api/types';
 import { formatDateTime } from '../components/StatusBadge';
+import { useToast } from '../components/Toast';
 import { useAuth } from '../hooks/useAuth';
 
 export function ApiKeysPage() {
   const { user } = useAuth();
+  const { pushToast } = useToast();
   const [keys, setKeys] = useState<ApiKeyRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -43,6 +45,7 @@ export function ApiKeysPage() {
       });
       setCreatedSecret(res.secret_key);
       setName('');
+      pushToast('API key generated.', 'success');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to create API key');
@@ -53,6 +56,7 @@ export function ApiKeysPage() {
     setError(null);
     try {
       await apiFetch(`/api/api-keys/${id}/revoke`, { method: 'POST' });
+      pushToast('API key revoked.', 'info');
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to revoke key');
@@ -62,21 +66,36 @@ export function ApiKeysPage() {
   return (
     <div>
       <div className="page-header">
-        <h1>Public API Keys</h1>
+        <div>
+          <h1>Public API Keys</h1>
+          <p className="page-subtitle">
+            Manage scoped API keys for `/api/v1/*` (60 requests/min per key).
+          </p>
+        </div>
         <a href="/api/docs" target="_blank" rel="noreferrer" className="btn">
-          <ExternalLink size={15} /> OpenAPI Docs
+          <ExternalLink size={15} /> OpenAPI / Swagger Docs
         </a>
       </div>
 
       {error && <div className="banner banner-error">{error}</div>}
       {createdSecret && (
         <div className="banner banner-success">
-          <div>
+          <div style={{ flex: 1 }}>
             <strong>Copy your new API key now (shown once only):</strong>
             <div className="mono" style={{ marginTop: '0.25rem', userSelect: 'all' }}>
               {createdSecret}
             </div>
           </div>
+          <button
+            type="button"
+            className="primary small"
+            onClick={() => {
+              void navigator.clipboard?.writeText(createdSecret);
+              pushToast('API key copied!', 'success');
+            }}
+          >
+            <Copy size={13} /> Copy Key
+          </button>
         </div>
       )}
 
@@ -133,7 +152,7 @@ export function ApiKeysPage() {
                         {k.scope}
                       </span>
                     </td>
-                    <td>{formatDateTime(k.last_used_at, user?.timezone)}</td>
+                    <td className="num">{formatDateTime(k.last_used_at, user?.timezone)}</td>
                     <td>
                       <span className={`badge ${k.revoked_at ? 'badge-danger' : 'badge-success'}`}>
                         {k.revoked_at ? 'Revoked' : 'Active'}

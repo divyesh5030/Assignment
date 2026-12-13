@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { AlertTriangle, ExternalLink, RefreshCw, Users } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Eye, RefreshCw, Sparkles } from 'lucide-react';
 import { apiFetch, ApiError } from '../api/client';
 import type {
   Applicant,
@@ -16,9 +16,12 @@ import {
   formatDateTime,
   formatMoneyMinor,
   formatScore,
+  PriorityBadge,
   ProcessingBadge,
   StateBadge,
+  WorkflowStepper,
 } from '../components/StatusBadge';
+import { useToast } from '../components/Toast';
 import { useAuth } from '../hooks/useAuth';
 import { useOrgEvents } from '../hooks/useSse';
 
@@ -47,6 +50,7 @@ const ORDERED_FIELDS = [
 export function ApplicationDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
+  const { pushToast } = useToast();
 
   const [app, setApp] = useState<ApplicationSummary | null>(null);
   const [values, setValues] = useState<ApplicationValue[]>([]);
@@ -62,7 +66,7 @@ export function ApplicationDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [conflictBanner, setConflictBanner] = useState<string | null>(null);
-  const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [dirtyEdits, setDirtyEdits] = useState(false);
 
   // Editable state
   const [editFieldValues, setEditFieldValues] = useState<Record<string, { val: string; cur: string }>>({});
@@ -122,6 +126,7 @@ export function ApplicationDetailPage() {
         };
       }
       setEditFieldValues(initialEdits);
+      setDirtyEdits(false);
       setConflictBanner(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to load application');
@@ -166,15 +171,14 @@ export function ApplicationDetailPage() {
 
   const runMutation = async (fn: () => Promise<void>, successMessage?: string) => {
     setError(null);
-    setActionMsg(null);
     try {
       await fn();
-      if (successMessage) setActionMsg(successMessage);
+      if (successMessage) pushToast(successMessage, 'success');
       await loadDetail();
     } catch (err) {
       if (err instanceof ApiError && err.status === 409 && err.details?.current) {
         setConflictBanner(
-          `Version conflict (409): This application was modified by someone else (latest version ${err.details.current.version}, state "${err.details.current.state}"). Please reload before saving.`
+          `Version conflict (409): This application was modified by someone else (latest version ${err.details.current.version}, state "${err.details.current.state}"). Reload before saving.`
         );
       } else {
         setError(err instanceof ApiError ? err.message : 'Action failed');
@@ -188,7 +192,7 @@ export function ApplicationDetailPage() {
       <div>
         <div className="banner banner-error">{error ?? 'Application not found'}</div>
         <Link to="/applications" className="btn">
-          Back to applications
+          &larr; Back to applications
         </Link>
       </div>
     );
@@ -213,6 +217,12 @@ export function ApplicationDetailPage() {
     !mySubmittedReview &&
     app.sent_to_review_by !== user?.id;
 
+  const liveWeightedPreview = (
+    reviewScoreForm.impact * 0.5 +
+    reviewScoreForm.feasibility * 0.3 +
+    reviewScoreForm.vfm * 0.2
+  ).toFixed(2);
+
   return (
     <div>
       <div className="page-header">
@@ -221,15 +231,16 @@ export function ApplicationDetailPage() {
             &larr; Back to applications
           </Link>
           <h1 style={{ marginTop: '0.25rem' }}>{app.pdf_filename}</h1>
-          <div className="row" style={{ marginTop: '0.35rem' }}>
+          <div className="row" style={{ marginTop: '0.4rem' }}>
             <StateBadge state={app.state} />
             <ProcessingBadge status={app.processing_status} />
+            <PriorityBadge priority={app.review_priority} />
             {Boolean(app.is_late) && (
               <span className="badge badge-danger">
                 {app.late_accepted_at ? 'LATE (Accepted by Admin)' : 'LATE'}
               </span>
             )}
-            <span className="badge badge-neutral">v{app.version}</span>
+            <span className="badge badge-neutral mono">v{app.version}</span>
             {app.final_score_hundredths !== null && (
               <span className="badge badge-info">
                 Final score: {formatScore(app.final_score_hundredths)} / 10.00
@@ -239,15 +250,35 @@ export function ApplicationDetailPage() {
         </div>
 
         <div className="row">
-          <div className="badge badge-neutral" title="Active viewers">
-            <Users size={13} style={{ marginRight: '0.3rem' }} />
-            Viewing ({viewers.length}): {viewers.map((v) => v.name).join(', ') || 'Only you'}
+          <div
+            className="row"
+            style={{
+              background: 'var(--surface)',
+              border: '1px solid var(--border)',
+              padding: '0.35rem 0.65rem',
+              borderRadius: 999,
+            }}
+            title="Live presence"
+          >
+            <Eye size={14} className="muted" />
+            {viewers.length > 0 ? (
+              viewers.map((v) => (
+                <span key={v.userId} className="row" style={{ gap: '0.3rem' }}>
+                  <span className="avatar sm">{v.name.slice(0, 2).toUpperCase()}</span>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 600 }}>{v.name}</span>
+                </span>
+              ))
+            ) : (
+              <span className="muted" style={{ fontSize: '0.78rem' }}>Just you</span>
+            )}
           </div>
           <button type="button" onClick={() => void loadDetail()}>
             <RefreshCw size={15} /> Reload
           </button>
         </div>
       </div>
+
+      <WorkflowStepper state={app.state} />
 
       {conflictBanner && (
         <div className="banner banner-warning">
@@ -262,260 +293,15 @@ export function ApplicationDetailPage() {
       )}
 
       {error && <div className="banner banner-error">{error}</div>}
-      {actionMsg && <div className="banner banner-success">{actionMsg}</div>}
       {app.processing_status === 'failed' && app.processing_error && (
         <div className="banner banner-error">
           PDF Extraction Failed: {app.processing_error}
         </div>
       )}
 
-      <div className="grid-2">
-        {/* Left column: Metadata, Values, Workflow Actions */}
+      <div className="grid-detail">
+        {/* Left column: Actions, Summary, Extracted Values */}
         <div>
-          <div className="card">
-            <h2>Summary &amp; Applicant</h2>
-            <div style={{ display: 'grid', gap: '0.4rem', marginBottom: '0.85rem' }}>
-              <div>
-                <strong>Round:</strong> {round?.name ?? app.round_id}
-              </div>
-              <div>
-                <strong>Applicant:</strong>{' '}
-                {applicant ? `${applicant.name} (${applicant.type})` : 'Unlinked'}
-              </div>
-              <div>
-                <strong>Received (UTC / local):</strong>{' '}
-                {formatDateTime(app.received_at, user?.timezone)}
-              </div>
-              {app.external_reference && (
-                <div>
-                  <strong>External ref:</strong>{' '}
-                  <span className="mono">{app.external_reference}</span>
-                </div>
-              )}
-              {app.awarded_amount_minor !== null && (
-                <div>
-                  <strong>Awarded:</strong>{' '}
-                  {formatMoneyMinor(app.awarded_amount_minor, app.awarded_currency)}
-                </div>
-              )}
-              {app.payment_reference && (
-                <div>
-                  <strong>Payment reference:</strong>{' '}
-                  <span className="mono">{app.payment_reference}</span>
-                </div>
-              )}
-              {app.decline_reason && (
-                <div>
-                  <strong>Decline reason:</strong> {app.decline_reason}
-                </div>
-              )}
-            </div>
-
-            {isOfficerOrAdmin && (
-              <div className="row">
-                <select
-                  value={selectedApplicantId}
-                  onChange={(e) => setSelectedApplicantId(e.target.value)}
-                >
-                  <option value="">-- Unlinked --</option>
-                  {applicants.map((ap) => (
-                    <option key={ap.id} value={ap.id}>
-                      {ap.name} ({ap.type})
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void runMutation(
-                      () =>
-                        apiFetch(`/api/applications/${app.id}/link-applicant`, {
-                          method: 'POST',
-                          json: {
-                            applicant_id: selectedApplicantId || null,
-                            version: app.version,
-                          },
-                        }),
-                      'Applicant link updated'
-                    )
-                  }
-                >
-                  Link Applicant
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className="card">
-            <div className="row" style={{ justifyContent: 'space-between', marginBottom: '0.65rem' }}>
-              <h2 style={{ margin: 0 }}>Extracted &amp; Corrected Values</h2>
-              {isOfficerOrAdmin && (
-                <button
-                  type="button"
-                  className="small"
-                  onClick={() =>
-                    void runMutation(
-                      () =>
-                        apiFetch(`/api/applications/${app.id}/re-extract`, {
-                          method: 'POST',
-                        }),
-                      'Re-extraction queued'
-                    )
-                  }
-                >
-                  Re-extract PDF
-                </button>
-              )}
-            </div>
-
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Field</th>
-                    <th>Extracted (Conf)</th>
-                    <th>Effective / Correction</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ORDERED_FIELDS.map((fname) => {
-                    const row = values.find((v) => v.field_name === fname);
-                    const conf = row ? Number(row.confidence) : 0;
-                    const confClass =
-                      conf >= 0.85
-                        ? 'badge-success'
-                        : conf >= 0.5
-                        ? 'badge-warning'
-                        : 'badge-neutral';
-                    const editState = editFieldValues[fname] ?? { val: '', cur: '' };
-
-                    return (
-                      <tr key={fname}>
-                        <td style={{ fontWeight: 600 }}>{FIELD_LABELS[fname]}</td>
-                        <td>
-                          <div>
-                            {row?.extracted_value ? (
-                              <>
-                                {row.extracted_currency ? `${row.extracted_currency} ` : ''}
-                                {row.extracted_value}
-                              </>
-                            ) : (
-                              <span className="muted">null</span>
-                            )}
-                          </div>
-                          <span className={`badge ${confClass}`} style={{ marginTop: '0.2rem' }}>
-                            {(conf * 100).toFixed(0)}%
-                          </span>
-                        </td>
-                        <td>
-                          {isOfficerOrAdmin ? (
-                            <div className="row" style={{ gap: '0.35rem' }}>
-                              {fname === 'suggested_programme' ? (
-                                <select
-                                  value={editState.val}
-                                  onChange={(e) =>
-                                    setEditFieldValues((prev) => ({
-                                      ...prev,
-                                      [fname]: { ...editState, val: e.target.value },
-                                    }))
-                                  }
-                                >
-                                  <option value="">--</option>
-                                  {[
-                                    'Education',
-                                    'Health',
-                                    'Environment',
-                                    'Arts and culture',
-                                    'Community',
-                                    'Other',
-                                  ].map((p) => (
-                                    <option key={p} value={p}>
-                                      {p}
-                                    </option>
-                                  ))}
-                                </select>
-                              ) : (
-                                <input
-                                  type="text"
-                                  value={editState.val}
-                                  onChange={(e) =>
-                                    setEditFieldValues((prev) => ({
-                                      ...prev,
-                                      [fname]: { ...editState, val: e.target.value },
-                                    }))
-                                  }
-                                  style={{ width: fname === 'amount_requested' ? 110 : 190 }}
-                                />
-                              )}
-                              {fname === 'amount_requested' && (
-                                <input
-                                  type="text"
-                                  placeholder="GBP"
-                                  maxLength={3}
-                                  value={editState.cur}
-                                  onChange={(e) =>
-                                    setEditFieldValues((prev) => ({
-                                      ...prev,
-                                      [fname]: {
-                                        ...editState,
-                                        cur: e.target.value.toUpperCase(),
-                                      },
-                                    }))
-                                  }
-                                  style={{ width: 60 }}
-                                />
-                              )}
-                              {row?.corrected_value !== null && row?.corrected_value !== undefined && (
-                                <span className="badge badge-info">Corrected</span>
-                              )}
-                            </div>
-                          ) : (
-                            <span>
-                              {row?.corrected_value ?? row?.extracted_value ?? '—'}
-                            </span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            {isOfficerOrAdmin && (
-              <div style={{ marginTop: '0.75rem' }}>
-                <button
-                  type="button"
-                  className="primary"
-                  onClick={() =>
-                    void runMutation(
-                      () =>
-                        apiFetch(`/api/applications/${app.id}/values`, {
-                          method: 'PATCH',
-                          json: {
-                            version: app.version,
-                            values: ORDERED_FIELDS.map((fname) => ({
-                              field_name: fname,
-                              corrected_value: editFieldValues[fname]?.val.trim() || null,
-                              ...(fname === 'amount_requested'
-                                ? {
-                                    corrected_currency:
-                                      editFieldValues[fname]?.cur.trim() || null,
-                                  }
-                                : {}),
-                            })),
-                          },
-                        }),
-                      'Corrected values saved'
-                    )
-                  }
-                >
-                  Save Corrections
-                </button>
-              </div>
-            )}
-          </div>
-
           {isOfficerOrAdmin && (
             <div className="card">
               <h2>Workflow Actions</h2>
@@ -570,41 +356,49 @@ export function ApplicationDetailPage() {
                       )
                     }
                   >
-                    Assign
+                    Assign Officer
                   </button>
                 </div>
               )}
 
               {isAdmin && Boolean(app.is_late) && !app.late_accepted_at && (
-                <div className="row" style={{ marginBottom: '0.75rem' }}>
-                  <input
-                    type="text"
-                    placeholder="Reason for accepting late application"
-                    value={lateReason}
-                    onChange={(e) => setLateReason(e.target.value)}
-                    style={{ flex: 1 }}
-                  />
-                  <button
-                    type="button"
-                    disabled={!lateReason.trim()}
-                    onClick={() =>
-                      void runMutation(
-                        () =>
-                          apiFetch(`/api/applications/${app.id}/accept-late`, {
-                            method: 'POST',
-                            json: { reason: lateReason, version: app.version },
-                          }),
-                        'Late application accepted'
-                      )
-                    }
-                  >
-                    Accept Late Application
-                  </button>
+                <div className="banner banner-warning" style={{ marginBottom: '0.75rem' }}>
+                  <div style={{ width: '100%' }}>
+                    <div style={{ fontWeight: 600, marginBottom: '0.4rem' }}>
+                      Late Submission Gate: Admin approval required before sending to review.
+                    </div>
+                    <div className="row">
+                      <input
+                        type="text"
+                        placeholder="Reason for accepting late application"
+                        value={lateReason}
+                        onChange={(e) => setLateReason(e.target.value)}
+                        style={{ flex: 1 }}
+                      />
+                      <button
+                        type="button"
+                        className="primary small"
+                        disabled={!lateReason.trim()}
+                        onClick={() =>
+                          void runMutation(
+                            () =>
+                              apiFetch(`/api/applications/${app.id}/accept-late`, {
+                                method: 'POST',
+                                json: { reason: lateReason, version: app.version },
+                              }),
+                            'Late application accepted'
+                          )
+                        }
+                      >
+                        Accept Late
+                      </button>
+                    </div>
+                  </div>
                 </div>
               )}
 
               {app.state === 'Eligibility' && (
-                <div style={{ display: 'grid', gap: '0.65rem' }}>
+                <div style={{ display: 'grid', gap: '0.75rem' }}>
                   <div className="row">
                     <button
                       type="button"
@@ -616,7 +410,7 @@ export function ApplicationDetailPage() {
                               method: 'POST',
                               json: { version: app.version },
                             }),
-                          'Evaluated rules and sent to review'
+                          'Rules evaluated and sent to review'
                         )
                       }
                     >
@@ -626,7 +420,7 @@ export function ApplicationDetailPage() {
                   <div className="row">
                     <input
                       type="text"
-                      placeholder="Ineligibility reason"
+                      placeholder="Ineligibility reason..."
                       value={declineReason}
                       onChange={(e) => setDeclineReason(e.target.value)}
                       style={{ flex: 1 }}
@@ -653,12 +447,12 @@ export function ApplicationDetailPage() {
               )}
 
               {isAdmin && app.state === 'Scored' && (
-                <div style={{ display: 'grid', gap: '0.65rem' }}>
+                <div style={{ display: 'grid', gap: '0.75rem' }}>
                   <div className="row">
                     <input
                       type="number"
                       step="0.01"
-                      placeholder="Award amount (major units)"
+                      placeholder="Award amount"
                       value={awardAmount}
                       onChange={(e) => setAwardAmount(e.target.value)}
                     />
@@ -684,7 +478,7 @@ export function ApplicationDetailPage() {
                   <div className="row">
                     <input
                       type="text"
-                      placeholder="Decline reason"
+                      placeholder="Decline reason..."
                       value={declineReason}
                       onChange={(e) => setDeclineReason(e.target.value)}
                       style={{ flex: 1 }}
@@ -730,7 +524,7 @@ export function ApplicationDetailPage() {
                             method: 'POST',
                             json: { payment_reference: paymentRef, version: app.version },
                           }),
-                        'Grant disbursed'
+                        'Grant marked disbursed'
                       )
                     }
                   >
@@ -738,15 +532,273 @@ export function ApplicationDetailPage() {
                   </button>
                 </div>
               )}
+
+              {(app.state === 'In review' || app.state === 'Declined' || app.state === 'Disbursed') && (
+                <div className="muted" style={{ fontSize: '0.84rem' }}>
+                  {app.state === 'In review'
+                    ? 'Awaiting peer reviews before scoring completes.'
+                    : `Application is in final state "${app.state}".`}
+                </div>
+              )}
             </div>
           )}
+
+          <div className="card">
+            <h2>Summary &amp; Applicant</h2>
+            <div className="grid-2" style={{ gap: '0.5rem', marginBottom: '0.85rem' }}>
+              <div>
+                <div className="muted" style={{ fontSize: '0.75rem' }}>Round</div>
+                <strong>{round?.name ?? app.round_id}</strong>
+              </div>
+              <div>
+                <div className="muted" style={{ fontSize: '0.75rem' }}>Linked Applicant</div>
+                <strong>{applicant ? `${applicant.name} (${applicant.type})` : 'Unlinked'}</strong>
+              </div>
+              <div>
+                <div className="muted" style={{ fontSize: '0.75rem' }}>Received</div>
+                <span>{formatDateTime(app.received_at, user?.timezone)}</span>
+              </div>
+              <div>
+                <div className="muted" style={{ fontSize: '0.75rem' }}>Requested</div>
+                <strong>{formatMoneyMinor(app.amount_requested_minor, app.amount_currency)}</strong>
+              </div>
+              {app.awarded_amount_minor !== null && (
+                <div>
+                  <div className="muted" style={{ fontSize: '0.75rem' }}>Awarded</div>
+                  <strong>{formatMoneyMinor(app.awarded_amount_minor, app.awarded_currency)}</strong>
+                </div>
+              )}
+              {app.payment_reference && (
+                <div>
+                  <div className="muted" style={{ fontSize: '0.75rem' }}>Payment Ref</div>
+                  <span className="mono">{app.payment_reference}</span>
+                </div>
+              )}
+              {app.decline_reason && (
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <div className="muted" style={{ fontSize: '0.75rem' }}>Decline Reason</div>
+                  <span>{app.decline_reason}</span>
+                </div>
+              )}
+            </div>
+
+            {isOfficerOrAdmin && (
+              <div className="row">
+                <select
+                  value={selectedApplicantId}
+                  onChange={(e) => setSelectedApplicantId(e.target.value)}
+                >
+                  <option value="">-- Unlinked --</option>
+                  {applicants.map((ap) => (
+                    <option key={ap.id} value={ap.id}>
+                      {ap.name} ({ap.type})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void runMutation(
+                      () =>
+                        apiFetch(`/api/applications/${app.id}/link-applicant`, {
+                          method: 'POST',
+                          json: {
+                            applicant_id: selectedApplicantId || null,
+                            version: app.version,
+                          },
+                        }),
+                      'Applicant linked'
+                    )
+                  }
+                >
+                  Link Applicant
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="card">
+            <div className="row" style={{ justifyContent: 'space-between', marginBottom: '0.65rem' }}>
+              <div className="row">
+                <h2 style={{ margin: 0 }}>Extracted &amp; Corrected Values</h2>
+                {dirtyEdits && <span className="badge badge-warning">Unsaved changes</span>}
+              </div>
+              {isOfficerOrAdmin && (
+                <button
+                  type="button"
+                  className="small"
+                  onClick={() =>
+                    void runMutation(
+                      () =>
+                        apiFetch(`/api/applications/${app.id}/re-extract`, {
+                          method: 'POST',
+                        }),
+                      'Re-extraction queued'
+                    )
+                  }
+                >
+                  <Sparkles size={13} /> Re-extract PDF
+                </button>
+              )}
+            </div>
+
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Field</th>
+                    <th>Extracted &amp; Confidence</th>
+                    <th>Effective / User Correction</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ORDERED_FIELDS.map((fname) => {
+                    const row = values.find((v) => v.field_name === fname);
+                    const conf = row ? Number(row.confidence) : 0;
+                    const pct = Math.round(conf * 100);
+                    const barClass =
+                      conf >= 0.85 ? 'success' : conf >= 0.5 ? 'warning' : 'danger';
+                    const editState = editFieldValues[fname] ?? { val: '', cur: '' };
+
+                    return (
+                      <tr key={fname}>
+                        <td style={{ fontWeight: 600 }}>{FIELD_LABELS[fname]}</td>
+                        <td style={{ minWidth: 165 }}>
+                          <div>
+                            {row?.extracted_value ? (
+                              <>
+                                {row.extracted_currency ? `${row.extracted_currency} ` : ''}
+                                {row.extracted_value}
+                              </>
+                            ) : (
+                              <span className="muted">null</span>
+                            )}
+                          </div>
+                          <div className="row" style={{ gap: '0.4rem', marginTop: '0.25rem' }}>
+                            <div className="progress-track" style={{ width: 80 }}>
+                              <div className={`progress-fill ${barClass}`} style={{ width: `${pct}%` }} />
+                            </div>
+                            <span className="muted num" style={{ fontSize: '0.73rem' }}>{pct}%</span>
+                          </div>
+                        </td>
+                        <td>
+                          {isOfficerOrAdmin ? (
+                            <div className="row" style={{ gap: '0.35rem' }}>
+                              {fname === 'suggested_programme' ? (
+                                <select
+                                  value={editState.val}
+                                  onChange={(e) => {
+                                    setDirtyEdits(true);
+                                    setEditFieldValues((prev) => ({
+                                      ...prev,
+                                      [fname]: { ...editState, val: e.target.value },
+                                    }));
+                                  }}
+                                >
+                                  <option value="">--</option>
+                                  {[
+                                    'Education',
+                                    'Health',
+                                    'Environment',
+                                    'Arts and culture',
+                                    'Community',
+                                    'Other',
+                                  ].map((p) => (
+                                    <option key={p} value={p}>
+                                      {p}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <input
+                                  type="text"
+                                  value={editState.val}
+                                  onChange={(e) => {
+                                    setDirtyEdits(true);
+                                    setEditFieldValues((prev) => ({
+                                      ...prev,
+                                      [fname]: { ...editState, val: e.target.value },
+                                    }));
+                                  }}
+                                  style={{ width: fname === 'amount_requested' ? 110 : 195 }}
+                                />
+                              )}
+                              {fname === 'amount_requested' && (
+                                <input
+                                  type="text"
+                                  placeholder="GBP"
+                                  maxLength={3}
+                                  value={editState.cur}
+                                  onChange={(e) => {
+                                    setDirtyEdits(true);
+                                    setEditFieldValues((prev) => ({
+                                      ...prev,
+                                      [fname]: {
+                                        ...editState,
+                                        cur: e.target.value.toUpperCase(),
+                                      },
+                                    }));
+                                  }}
+                                  style={{ width: 62 }}
+                                />
+                              )}
+                              {row?.corrected_value !== null && row?.corrected_value !== undefined && (
+                                <span className="badge badge-info">Corrected</span>
+                              )}
+                            </div>
+                          ) : (
+                            <span>
+                              {row?.corrected_value ?? row?.extracted_value ?? '—'}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {isOfficerOrAdmin && (
+              <div style={{ marginTop: '0.85rem' }}>
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() =>
+                    void runMutation(
+                      () =>
+                        apiFetch(`/api/applications/${app.id}/values`, {
+                          method: 'PATCH',
+                          json: {
+                            version: app.version,
+                            values: ORDERED_FIELDS.map((fname) => ({
+                              field_name: fname,
+                              corrected_value: editFieldValues[fname]?.val.trim() || null,
+                              ...(fname === 'amount_requested'
+                                ? {
+                                    corrected_currency:
+                                      editFieldValues[fname]?.cur.trim() || null,
+                                  }
+                                : {}),
+                            })),
+                          },
+                        }),
+                      'Corrected values saved'
+                    )
+                  }
+                >
+                  Save Corrections
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Right column: Document, Reviews, History */}
         <div>
           <div className="card">
             <div className="row" style={{ justifyContent: 'space-between', marginBottom: '0.65rem' }}>
-              <h2 style={{ margin: 0 }}>Application Document</h2>
+              <h2 style={{ margin: 0 }}>Document Preview</h2>
               {documentUrl && (
                 <a href={documentUrl} target="_blank" rel="noreferrer" className="btn small">
                   <ExternalLink size={14} /> Open Presigned PDF
@@ -757,7 +809,7 @@ export function ApplicationDetailPage() {
               <iframe
                 title="Application PDF"
                 src={documentUrl}
-                style={{ width: '100%', height: 340, border: '1px solid var(--border)', borderRadius: 6 }}
+                style={{ width: '100%', height: 360, border: '1px solid var(--border)', borderRadius: 6 }}
               />
             ) : (
               <div className="muted">Document URL unavailable.</div>
@@ -766,7 +818,7 @@ export function ApplicationDetailPage() {
 
           <div className="card">
             <div className="row" style={{ justifyContent: 'space-between', marginBottom: '0.65rem' }}>
-              <h2 style={{ margin: 0 }}>Reviews</h2>
+              <h2 style={{ margin: 0 }}>Peer Reviews</h2>
               {canAttemptClaim && (
                 <button
                   type="button"
@@ -790,12 +842,16 @@ export function ApplicationDetailPage() {
               <div
                 style={{
                   background: 'var(--surface-muted)',
-                  padding: '0.85rem',
-                  borderRadius: 6,
-                  marginBottom: '0.85rem',
+                  border: '1px solid var(--border)',
+                  padding: '0.95rem',
+                  borderRadius: 8,
+                  marginBottom: '0.9rem',
                 }}
               >
-                <h3 style={{ marginBottom: '0.5rem' }}>Submit Your Review (Place #{myClaimedReview.place_number})</h3>
+                <div className="row" style={{ justifyContent: 'space-between', marginBottom: '0.55rem' }}>
+                  <h3 style={{ margin: 0 }}>Score Review (Place #{myClaimedReview.place_number})</h3>
+                  <span className="badge badge-info num">Weighted preview: {liveWeightedPreview} / 10.00</span>
+                </div>
                 <div className="form-grid">
                   <label className="field">
                     Impact (50%, 0-10)
@@ -838,6 +894,7 @@ export function ApplicationDetailPage() {
                   Comments
                   <textarea
                     rows={2}
+                    placeholder="Strengths, risks, conditions..."
                     value={reviewScoreForm.comments}
                     onChange={(e) =>
                       setReviewScoreForm((s) => ({ ...s, comments: e.target.value }))
@@ -847,7 +904,7 @@ export function ApplicationDetailPage() {
                 <button
                   type="button"
                   className="primary"
-                  style={{ marginTop: '0.6rem' }}
+                  style={{ marginTop: '0.65rem' }}
                   onClick={() =>
                     void runMutation(
                       () =>
@@ -889,10 +946,13 @@ export function ApplicationDetailPage() {
                       return (
                         <tr key={r.id}>
                           <td>
-                            #{r.place_number}{' '}
-                            <span className="badge badge-neutral">{r.priority}</span>
+                            #{r.place_number} <PriorityBadge priority={r.priority} />
                           </td>
-                          <td>{r.status}</td>
+                          <td>
+                            <span className={`badge ${r.status === 'submitted' ? 'badge-success' : r.status === 'voided' ? 'badge-danger' : 'badge-neutral'}`}>
+                              {r.status}
+                            </span>
+                          </td>
                           <td>
                             {r.hidden_until_submitted
                               ? 'Hidden until you submit'
@@ -903,9 +963,9 @@ export function ApplicationDetailPage() {
                               <span className="muted">Hidden</span>
                             ) : r.weighted_score_hundredths !== null ? (
                               <div>
-                                <strong>{formatScore(r.weighted_score_hundredths)}</strong>
-                                <div className="muted" style={{ fontSize: '0.75rem' }}>
-                                  I:{r.impact_score} F:{r.feasibility_score} V:{r.vfm_score}
+                                <strong className="num">{formatScore(r.weighted_score_hundredths)}</strong>
+                                <div className="muted num" style={{ fontSize: '0.75rem' }}>
+                                  I:{r.impact_score} · F:{r.feasibility_score} · V:{r.vfm_score}
                                 </div>
                                 {r.comments && (
                                   <div style={{ fontSize: '0.8rem', marginTop: '0.2rem' }}>
@@ -954,7 +1014,7 @@ export function ApplicationDetailPage() {
                                       )
                                     }
                                   >
-                                    Go
+                                    Assign
                                   </button>
                                 </div>
                               )}
@@ -970,7 +1030,7 @@ export function ApplicationDetailPage() {
           </div>
 
           <div className="card">
-            <h2>History</h2>
+            <h2>Audit History</h2>
             {history.length === 0 ? (
               <div className="muted">No audit history yet.</div>
             ) : (
@@ -987,7 +1047,7 @@ export function ApplicationDetailPage() {
                   <tbody>
                     {history.map((h) => (
                       <tr key={h.id}>
-                        <td>{formatDateTime(h.created_at, user?.timezone)}</td>
+                        <td className="num">{formatDateTime(h.created_at, user?.timezone)}</td>
                         <td className="mono">{h.action}</td>
                         <td>
                           {h.actor_name ?? (h.api_key_id ? `API Key ${h.api_key_id.slice(0, 8)}` : 'System')}

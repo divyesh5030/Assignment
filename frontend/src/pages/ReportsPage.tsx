@@ -60,10 +60,20 @@ export function ReportsPage() {
     void load();
   }, [load]);
 
+  const totalPendingClaimed = (pendingReviews?.by_reviewer ?? []).reduce(
+    (sum, r) => sum + Number(r.pending_count ?? 0),
+    0
+  );
+
   return (
     <div>
       <div className="page-header">
-        <h1>Admin Reports</h1>
+        <div>
+          <h1>Admin Reports</h1>
+          <p className="page-subtitle">
+            Round rankings, budget utilisation by programme, decision turnaround, and reviewer workload.
+          </p>
+        </div>
       </div>
 
       <div className="card">
@@ -96,47 +106,31 @@ export function ReportsPage() {
         <div className="card empty-state">Loading reports...</div>
       ) : (
         <>
-          <div className="grid-2">
-            <div className="card">
-              <h2>Turnaround: Received to Decision</h2>
-              <div style={{ fontSize: '2rem', fontWeight: 700 }}>
+          <div className="kpi-grid">
+            <div className="kpi-card">
+              <div className="kpi-label">Avg Days to Decision</div>
+              <div className="kpi-value">
                 {decisionTimes?.average_days_to_decision !== null &&
                 decisionTimes?.average_days_to_decision !== undefined
-                  ? `${decisionTimes.average_days_to_decision} days`
+                  ? `${decisionTimes.average_days_to_decision}d`
                   : '—'}
               </div>
-              <div className="muted">
-                Based on {decisionTimes?.decided_count ?? 0} decided application(s)
-              </div>
+              <div className="kpi-hint">{decisionTimes?.decided_count ?? 0} decided application(s)</div>
             </div>
-
-            <div className="card">
-              <h2>Pending Reviews per Reviewer</h2>
-              <div className="muted" style={{ marginBottom: '0.5rem' }}>
-                Open unclaimed places: <strong>{pendingReviews?.open_unclaimed_places ?? 0}</strong>
-              </div>
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Reviewer</th>
-                      <th>Role</th>
-                      <th>Claimed Pending</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(pendingReviews?.by_reviewer ?? []).map((rev) => (
-                      <tr key={rev.reviewer_id}>
-                        <td>{rev.reviewer_name}</td>
-                        <td>{rev.reviewer_role}</td>
-                        <td>
-                          <strong>{rev.pending_count}</strong>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+            <div className="kpi-card">
+              <div className="kpi-label">Scored Applications</div>
+              <div className="kpi-value">{ranking.length}</div>
+              <div className="kpi-hint">Included in ranking</div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-label">Pending Claimed Reviews</div>
+              <div className="kpi-value">{totalPendingClaimed}</div>
+              <div className="kpi-hint">In progress with reviewers</div>
+            </div>
+            <div className="kpi-card">
+              <div className="kpi-label">Open Unclaimed Places</div>
+              <div className="kpi-value">{pendingReviews?.open_unclaimed_places ?? 0}</div>
+              <div className="kpi-hint">Awaiting claim</div>
             </div>
           </div>
 
@@ -145,97 +139,141 @@ export function ReportsPage() {
             {budgetUse.length === 0 ? (
               <div className="empty-state">No funding rounds found.</div>
             ) : (
-              budgetUse.map((b) => (
-                <div
-                  key={b.round_id}
-                  style={{
-                    borderBottom: '1px solid var(--border)',
-                    paddingBottom: '0.75rem',
-                    marginBottom: '0.75rem',
-                  }}
-                >
-                  <div className="row" style={{ justifyContent: 'space-between', marginBottom: '0.4rem' }}>
-                    <strong>{b.round_name}</strong>
-                    <span>
-                      Budget: <strong>{formatMoneyMinor(b.budget_minor, b.currency)}</strong> ·
-                      Awarded (unpaid): {formatMoneyMinor(b.awarded_minor, b.currency)} · Disbursed:{' '}
-                      {formatMoneyMinor(b.disbursed_minor, b.currency)} · Remaining:{' '}
-                      <strong>{formatMoneyMinor(b.remaining_minor, b.currency)}</strong>
-                    </span>
-                  </div>
-                  {b.by_programme.length > 0 ? (
-                    <div className="table-wrap">
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Programme</th>
-                            <th>Awarded (Pending Payment)</th>
-                            <th>Disbursed</th>
-                            <th>Total Committed</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {b.by_programme.map((p: any) => (
-                            <tr key={p.programme}>
-                              <td>{p.programme}</td>
-                              <td>{formatMoneyMinor(p.awarded_minor, b.currency)}</td>
-                              <td>{formatMoneyMinor(p.disbursed_minor, b.currency)}</td>
-                              <td>{formatMoneyMinor(p.total_committed_minor, b.currency)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+              budgetUse.map((b) => {
+                const pct =
+                  b.budget_minor > 0
+                    ? Math.min(100, Math.round((b.committed_minor / b.budget_minor) * 100))
+                    : 0;
+                const fillClass = pct >= 95 ? 'danger' : pct >= 75 ? 'warning' : 'success';
+
+                return (
+                  <div
+                    key={b.round_id}
+                    style={{
+                      borderBottom: '1px solid var(--border)',
+                      paddingBottom: '1rem',
+                      marginBottom: '1rem',
+                    }}
+                  >
+                    <div className="row" style={{ justifyContent: 'space-between', marginBottom: '0.4rem' }}>
+                      <strong style={{ fontSize: '1rem' }}>{b.round_name}</strong>
+                      <span className="num">
+                        Committed: <strong>{formatMoneyMinor(b.committed_minor, b.currency)}</strong> /{' '}
+                        {formatMoneyMinor(b.budget_minor, b.currency)} ({pct}%) · Remaining:{' '}
+                        <strong>{formatMoneyMinor(b.remaining_minor, b.currency)}</strong>
+                      </span>
                     </div>
-                  ) : (
-                    <div className="muted">No awarded or disbursed applications yet.</div>
-                  )}
-                </div>
-              ))
+
+                    <div className="progress-track" style={{ height: 10, marginBottom: '0.75rem' }}>
+                      <div className={`progress-fill ${fillClass}`} style={{ width: `${pct}%` }} />
+                    </div>
+
+                    {b.by_programme.length > 0 ? (
+                      <div className="table-wrap">
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>Programme</th>
+                              <th className="num">Awarded (Unpaid)</th>
+                              <th className="num">Disbursed</th>
+                              <th className="num">Total Committed</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {b.by_programme.map((p: any) => (
+                              <tr key={p.programme}>
+                                <td>
+                                  <span className="badge badge-neutral">{p.programme}</span>
+                                </td>
+                                <td className="num">{formatMoneyMinor(p.awarded_minor, b.currency)}</td>
+                                <td className="num">{formatMoneyMinor(p.disbursed_minor, b.currency)}</td>
+                                <td className="num">
+                                  <strong>{formatMoneyMinor(p.total_committed_minor, b.currency)}</strong>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <div className="muted">No awarded or disbursed applications yet.</div>
+                    )}
+                  </div>
+                );
+              })
             )}
           </div>
 
-          <div className="card">
-            <h2>Round Ranking (Scored Applications)</h2>
-            {ranking.length === 0 ? (
-              <div className="empty-state">No scored applications in this filter range.</div>
-            ) : (
+          <div className="grid-2">
+            <div className="card">
+              <h2>Round Ranking (Shared Ties)</h2>
+              {ranking.length === 0 ? (
+                <div className="empty-state">No scored applications in this filter range.</div>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Rank</th>
+                        <th>Application</th>
+                        <th>Applicant</th>
+                        <th className="num">Reviews</th>
+                        <th className="num">Score</th>
+                        <th>State</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {ranking.map((r) => (
+                        <tr key={r.id}>
+                          <td>
+                            <strong>#{r.rank}</strong>
+                          </td>
+                          <td>
+                            <Link to={`/applications/${r.id}`} className="mono">
+                              {r.id.slice(0, 10)}...
+                            </Link>
+                          </td>
+                          <td>{r.applicant_name ?? '—'}</td>
+                          <td className="num">{r.review_count}</td>
+                          <td className="num">
+                            <span className="badge badge-info">{r.final_score}</span>
+                          </td>
+                          <td>
+                            <StateBadge state={r.state} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <div className="card">
+              <h2>Pending Reviews per Reviewer</h2>
               <div className="table-wrap">
                 <table>
                   <thead>
                     <tr>
-                      <th>Rank</th>
-                      <th>Application</th>
-                      <th>Applicant</th>
-                      <th>Round</th>
-                      <th>Reviews</th>
-                      <th>Final Score</th>
-                      <th>State</th>
+                      <th>Reviewer</th>
+                      <th>Role</th>
+                      <th className="num">Claimed Pending</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {ranking.map((r) => (
-                      <tr key={r.id}>
-                        <td>
-                          <strong>#{r.rank}</strong>
-                        </td>
-                        <td>
-                          <Link to={`/applications/${r.id}`}>{r.id.slice(0, 12)}...</Link>
-                        </td>
-                        <td>{r.applicant_name ?? '—'}</td>
-                        <td>{r.round_name ?? '—'}</td>
-                        <td>{r.review_count}</td>
-                        <td>
-                          <strong>{r.final_score}</strong>
-                        </td>
-                        <td>
-                          <StateBadge state={r.state} />
+                    {(pendingReviews?.by_reviewer ?? []).map((rev) => (
+                      <tr key={rev.reviewer_id}>
+                        <td style={{ fontWeight: 600 }}>{rev.reviewer_name}</td>
+                        <td>{rev.reviewer_role}</td>
+                        <td className="num">
+                          <strong>{rev.pending_count}</strong>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-            )}
+            </div>
           </div>
         </>
       )}
